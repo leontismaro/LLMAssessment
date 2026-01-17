@@ -1,0 +1,123 @@
+####################
+# Build Outputs
+####################
+bin/
+obj/
+/packages/
+*.dll
+*.exe
+*.pdb
+*.cache
+
+####################
+# IDE & Editor Files
+####################
+# JetBrains Rider
+.idea/
+riderModule.iml
+/_ReSharper.Caches/
+*.DotSettings.user
+*.sln.DotSettings.user
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
+
+####################
+# Claude Code Files
+####################
+# Contains project context and AI-generated plans
+CLAUDE.md
+.claude/
+AGENTS.md
+####################
+# Spec Workflow MCP
+####################
+# MCP server for specification workflow
+.spec-workflow/
+
+####################
+# Sensitive Configuration
+####################
+# Launch settings with API keys
+**/Properties/launchSettings.json
+
+# Environment variables with API keys
+**/.env
+.env.local
+.env.development
+.env.production
+
+# User-specific secrets
+appsettings.Development.json
+secrets.json
+
+####################
+# OS Files
+####################
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+.directory
+
+####################
+# Node.js (if used)
+####################
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+####################
+# Temporary Files
+####################
+*.tmp
+*.temp
+*.log
+*.swp
+*.swo
+
+####################
+# Test Results
+####################
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+####################
+# NuGet
+####################
+*.nupkg
+*.snupkg
+.nuget/
+
+####################
+# Avalonia
+####################
+# Avalonia generates these at runtime
+*.avalonia/
+
+####################
+# User Data & Backups
+####################
+*.backup
+*.bak
+*.orig
