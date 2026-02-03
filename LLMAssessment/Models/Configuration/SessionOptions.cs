@@ -26,6 +26,11 @@ public class SessionOptions
     public int ProducerMaxRetries { get; set; } = 5;
 
     /// <summary>
+    ///     是否启用工具插件模式（false 表示文本 JSON 模式）。
+    /// </summary>
+    public bool UsePlugin { get; set; } = true;
+
+    /// <summary>
     ///     生产者指数退避的基础秒数。
     /// </summary>
     [Range(0.1, 60, ErrorMessage = "ProducerBackoffBaseSeconds 建议在 0.1 到 60 之间")]

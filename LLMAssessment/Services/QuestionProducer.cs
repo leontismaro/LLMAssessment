@@ -206,7 +206,12 @@ public sealed class QuestionProducer : IAsyncDisposable
                     var snapshot = _snapshotProvider();
 
                     // 4) 从上游批量拉题
-                    var batch = await _source.FetchBatchAsync(_options.BatchSize, snapshot, token)
+                    // usePlugin 决定是否启用工具插件（true=工具调用，false=纯文本 JSON）
+                    var batch = await _source.FetchBatchAsync(
+                            _options.BatchSize,
+                            snapshot,
+                            _options.UsePlugin,
+                            token)
                         .ConfigureAwait(false);
 
                     // 5) 拉成功，连续失败次数清零
