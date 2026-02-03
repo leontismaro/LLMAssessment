@@ -1,33 +1,33 @@
 using LLMAssessment.Abstractions;
 using LLMAssessment.Models.Configuration;
+using LLMAssessment.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.SemanticKernel;
+using System.Net.Http;
 
 namespace LLMAssessment.Services;
 
 /// <summary>
 ///     高性能 LLM 工厂实现。
-///     <para>特性 1：使用 IHttpClientFactory 管理连接池，避免 Socket 耗尽。</para>
+///     <para>特性 1：单用户本地应用复用共享 HttpClient。</para>
 ///     <para>特性 2：支持“用户独占模式”与“系统托管模式”的自动切换。</para>
 /// </summary>
 public sealed class LlmKernelFactory : ILlmKernelFactory
 {
-    // HTTP Client 逻辑名称，用于在 Program.cs 中绑定策略
-    private const string HttpClientName = "LlmClient";
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly HttpClient _httpClient;
     private readonly ILogger<LlmKernelFactory> _logger;
     private readonly SystemLlmOptions _systemOptions;
 
     public LlmKernelFactory(
         IOptions<SystemLlmOptions> systemOptions,
-        IHttpClientFactory httpClientFactory,
         ILogger<LlmKernelFactory> logger)
     {
         // 捕获当前的系统配置快照
         _systemOptions = systemOptions.Value;
-        _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _httpClient = CreateHttpClient();
     }
 
     public Kernel CreateKernel(UserLlmConfig? userConfig = null)
@@ -38,10 +38,7 @@ public sealed class LlmKernelFactory : ILlmKernelFactory
         // 2. 验证：快速失败 (Fail Fast)
         ValidateProfile(profile);
 
-        // 3. 资源获取：从池中租用 HttpClient
-        var httpClient = _httpClientFactory.CreateClient(HttpClientName);
-
-        // 4. 构建 Kernel
+        // 3. 构建 Kernel
         var builder = Kernel.CreateBuilder();
 
         // 注入日志依赖
@@ -55,12 +52,12 @@ public sealed class LlmKernelFactory : ILlmKernelFactory
                 builder.AddOpenAIChatCompletion(
                     profile.ModelId,
                     profile.ApiKey,
-                    httpClient: httpClient);
+                    httpClient: _httpClient);
             else
                 builder.AddOpenAIChatCompletion(
                     profile.ModelId,
                     apiKey: profile.ApiKey,
-                    httpClient: httpClient,
+                    httpClient: _httpClient,
                     endpoint: profile.Endpoint);
         }
         else
@@ -136,5 +133,15 @@ public sealed class LlmKernelFactory : ILlmKernelFactory
     private static bool IsProfileOpenAiCompatible(LlmRuntimeProfile profile)
     {
         return profile.Provider is "openai" or "deepseek" or "custom" or "moonshot";
+    }
+
+    private HttpClient CreateHttpClient()
+    {
+        var handler = new LlmHttpLoggingHandler(_logger)
+        {
+            InnerHandler = new HttpClientHandler()
+        };
+
+        return new HttpClient(handler, disposeHandler: true);
     }
 }

@@ -19,7 +19,6 @@
 
     <ItemGroup>
       <Folder Include="Plugins\" />
-      <Folder Include="Prompts\" />
     </ItemGroup>
 
     <ItemGroup>
