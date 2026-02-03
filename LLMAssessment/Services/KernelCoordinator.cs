@@ -3,13 +3,13 @@ using LLMAssessment.Models.Dto;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
+using Microsoft.SemanticKernel.Connectors.OpenAI;
 
 namespace LLMAssessment.Services;
 
 /// <summary>
 ///     Kernel 协调器实现。
 ///     <para>
-///         负责处理 "LLM  C# Host" 之间的协议握手。
 ///         实现了针对 OpenAI 协议族（包括 Azure, DeepSeek, Moonshot）的配置策略。
 ///     </para>
 /// </summary>
@@ -17,14 +17,11 @@ public sealed class KernelCoordinator
 {
     private readonly ILogger<KernelCoordinator> _logger;
 
-
-
-    public KernelCoordinator(ILogger<KernelCoordinator> logger,)
+    public KernelCoordinator(ILogger<KernelCoordinator> logger)
     {
         _logger = logger;
     }
 
-    /// <inheritdoc />
     public async Task<LlmInvocationResult> InvokeWithPluginAsync(
         Kernel kernel,
         ChatHistory history,
@@ -40,22 +37,22 @@ public sealed class KernelCoordinator
         if (!kernel.Plugins.Contains(plugin.Name)) kernel.Plugins.Add(plugin);
 
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
-        // 2. 构建多态执行配置
+        // 2. 构建执行配置
+        var settings = CreateSettings(enableTools: true);
         var sw = Stopwatch.StartNew();
 
         try
         {
-            // 3. 执行 LLM 请求 (IO 密集型)
+            // 3. 执行 LLM 请求 
             var result = await chatService.GetChatMessageContentAsync(
                 history,
+                settings,
                 kernel,
                 ct).ConfigureAwait(false);
 
-            // 4. 解析意图 (CPU 密集型)
+            // 4. 解析意图
             // 检查 LLM 是否发出了工具调用请求
-            // #pragma warning disable SKEXP0001
             var toolCalls = result.Items.OfType<FunctionCallContent>().ToList();
-            //#pragma warning restore SKEXP0001
 
             // case A: 没调工具 -> 视为业务失败
             if (toolCalls.Count == 0)
@@ -93,6 +90,9 @@ public sealed class KernelCoordinator
         }
     }
 
+    /// <summary>
+    ///     纯文本模式调用（不启用工具）。
+    /// </summary>
     public async Task<ChatMessageContent> InvokeWithoutPluginAsync(
         Kernel kernel,
         ChatHistory history,
@@ -102,8 +102,7 @@ public sealed class KernelCoordinator
         ArgumentNullException.ThrowIfNull(history);
 
         var chatService = kernel.GetRequiredService<IChatCompletionService>();
-        // 显式禁用插件
-        var settings = _settingsResolver.Resolve(chatService, false);
+        var settings = CreateSettings(enableTools: false);
 
         try
         {
@@ -118,5 +117,16 @@ public sealed class KernelCoordinator
             _logger.LogError(ex, "纯文本模式调用失败。");
             throw;
         }
+    }
+
+    private static PromptExecutionSettings CreateSettings(bool enableTools)
+    {
+        if (!enableTools)
+            return new OpenAIPromptExecutionSettings();
+
+        return new OpenAIPromptExecutionSettings
+        {
+            ToolCallBehavior = ToolCallBehavior.EnableKernelFunctions
+        };
     }
 }
