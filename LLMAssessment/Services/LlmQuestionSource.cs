@@ -24,6 +24,7 @@ public sealed class LlmQuestionSource : IQuestionSource
     private readonly ILlmKernelFactory _kernelFactory;
     private readonly ISystemPromptBuilder _promptBuilder;
     private readonly IPromptTemplateProvider _templateProvider;
+    private volatile bool _toolModeDisabled;
 
     public LlmQuestionSource(
         IPromptTemplateProvider templateProvider,
@@ -59,31 +60,43 @@ public sealed class LlmQuestionSource : IQuestionSource
         // 1) 加载模板
         var template = LoadTemplate(snapshot);
 
-        // 2) 组装渲染参数
-        var arguments = new KernelArguments
-        {
-            ["language"] = snapshot.Plan.Config.LanguageCode,
-            ["style"] = snapshot.Plan.Config.QuestionStyleHint,
-            ["batch_size"] = batchSize
-        };
-
-        if (usePlugin)
-            arguments["tool_hint"] = "Must use the 'submit_questions' tool to return results.";
-
-        // 3) 渲染 Prompt
         var kernel = _kernelFactory.CreateKernel();
-        var systemPrompt = await _promptBuilder.RenderAsync(
-                template,
-                kernel,
-                arguments,
-                cancellationToken)
-            .ConfigureAwait(false);
 
-        var history = BuildHistory(systemPrompt, usePlugin);
+        if (!usePlugin || _toolModeDisabled)
+            return await FetchByModeAsync(
+                    template,
+                    kernel,
+                    snapshot,
+                    batchSize,
+                    usePlugin: false,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        return usePlugin
-            ? await FetchByToolAsync(kernel, history, cancellationToken).ConfigureAwait(false)
-            : await FetchByTextJsonAsync(kernel, history, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await FetchByModeAsync(
+                    template,
+                    kernel,
+                    snapshot,
+                    batchSize,
+                    usePlugin: true,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (ToolSemanticException ex)
+        {
+            if (ex.FailureKind == ToolSemanticFailureKind.ToolNotSupported)
+                _toolModeDisabled = true;
+
+            return await FetchByModeAsync(
+                    template,
+                    kernel,
+                    snapshot,
+                    batchSize,
+                    usePlugin: false,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -96,6 +109,62 @@ public sealed class LlmQuestionSource : IQuestionSource
             throw new InvalidOperationException("PromptKey 为空，无法定位模板文件。");
 
         return _templateProvider.GetTemplate(promptKey);
+    }
+
+    /// <summary>
+    ///     根据模式渲染并拉取题目。
+    /// </summary>
+    private async Task<List<Question>> FetchByModeAsync(
+        PromptTemplate template,
+        Kernel kernel,
+        ContextSnapshot snapshot,
+        int batchSize,
+        bool usePlugin,
+        CancellationToken cancellationToken)
+    {
+        var systemPrompt = await RenderPromptAsync(
+                template,
+                kernel,
+                snapshot,
+                batchSize,
+                usePlugin,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var history = BuildHistory(systemPrompt, usePlugin);
+
+        return usePlugin
+            ? await FetchByToolAsync(kernel, history, cancellationToken).ConfigureAwait(false)
+            : await FetchByTextJsonAsync(kernel, history, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     渲染系统 Prompt（按模式决定是否包含工具提示）。
+    /// </summary>
+    private async Task<string> RenderPromptAsync(
+        PromptTemplate template,
+        Kernel kernel,
+        ContextSnapshot snapshot,
+        int batchSize,
+        bool usePlugin,
+        CancellationToken cancellationToken)
+    {
+        var arguments = new KernelArguments
+        {
+            ["language"] = snapshot.Plan.Config.LanguageCode,
+            ["style"] = snapshot.Plan.Config.QuestionStyleHint,
+            ["batch_size"] = batchSize
+        };
+
+        if (usePlugin)
+            arguments["tool_hint"] = "Must use the 'submit_questions' tool to return results.";
+
+        return await _promptBuilder.RenderAsync(
+                template,
+                kernel,
+                arguments,
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -135,22 +204,69 @@ public sealed class LlmQuestionSource : IQuestionSource
     {
         var plugin = new QuestionSubmissionPlugin();
         var kernelPlugin = KernelPluginFactory.CreateFromObject(plugin);
-        
-        
-        var result = await _kernelCoordinator.InvokeWithPluginAsync(
-                kernel,
-                history,
-                kernelPlugin,
-                cancellationToken)
-            .ConfigureAwait(false);
+
+        LlmInvocationResult result;
+        try
+        {
+            result = await _kernelCoordinator.InvokeWithPluginAsync(
+                    kernel,
+                    history,
+                    kernelPlugin,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsToolNotSupported(ex))
+        {
+            throw new ToolSemanticException(
+                ToolSemanticFailureKind.ToolNotSupported,
+                "当前模型不支持工具调用，已切换为文本模式。",
+                ex);
+        }
 
         if (!result.IsSuccessful)
-            throw new InvalidOperationException(result.ErrorMessage ?? "LLM 未提交题目。");
+            throw new ToolSemanticException(
+                ToolSemanticFailureKind.NoToolCall,
+                result.ErrorMessage ?? "LLM 未提交题目。");
 
         if (plugin.Questions.Count == 0)
-            throw new InvalidOperationException("LLM 未返回题目列表。");
+            throw new ToolSemanticException(
+                ToolSemanticFailureKind.EmptyQuestions,
+                "LLM 未返回题目列表。");
 
         return plugin.Questions.ToList();
+    }
+
+    /// <summary>
+    ///     判断异常是否表明模型不支持工具调用。
+    /// </summary>
+    private static bool IsToolNotSupported(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var message = current.Message;
+            if (string.IsNullOrWhiteSpace(message))
+                continue;
+
+            var normalized = message.ToLowerInvariant();
+            if (!ContainsToolIndicator(normalized))
+                continue;
+
+            if (normalized.Contains("not supported") ||
+                normalized.Contains("unsupported") ||
+                normalized.Contains("does not support") ||
+                normalized.Contains("not enabled"))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsToolIndicator(string normalizedMessage)
+    {
+        return normalizedMessage.Contains("tool") ||
+               normalizedMessage.Contains("function") ||
+               normalizedMessage.Contains("tool_call") ||
+               normalizedMessage.Contains("function_call");
     }
 
     /// <summary>
