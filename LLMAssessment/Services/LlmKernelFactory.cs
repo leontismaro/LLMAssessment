@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.SemanticKernel;
+using System.Net;
 using System.Net.Http;
 
 namespace LLMAssessment.Services;
@@ -142,6 +143,12 @@ public sealed class LlmKernelFactory : ILlmKernelFactory
             InnerHandler = new HttpClientHandler()
         };
 
-        return new HttpClient(handler, disposeHandler: true);
+        var client = new HttpClient(handler, disposeHandler: true)
+        {
+            DefaultRequestVersion = HttpVersion.Version11,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
+        };
+
+        return client;
     }
 }
