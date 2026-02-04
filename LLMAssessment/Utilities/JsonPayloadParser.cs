@@ -17,7 +17,7 @@ public static class JsonPayloadParser
     /// <param name="json">提取到的 JSON 字符串</param>
     /// <param name="logger">日志记录器（可选）</param>
     /// <returns>成功返回 true，失败返回 false</returns>
-    public static bool TryExtractJson(string content, out string? json, ILogger? logger = null)
+    public static bool TryExtractJson(string content, out string json, ILogger? logger = null)
     {
         json = ExtractJsonBlock(content, logger);
         return !string.IsNullOrWhiteSpace(json);
@@ -37,12 +37,12 @@ public static class JsonPayloadParser
     ///     4. { ... } JSON 对象
     ///     5. 整个内容作为 JSON
     /// </remarks>
-    public static string? ExtractJsonBlock(string content, ILogger? logger = null)
+    public static string ExtractJsonBlock(string content, ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(content))
         {
             logger?.LogWarning("输入内容为空");
-            return null;
+            return string.Empty;
         }
 
         // 策略 1: 提取 ```json ... ``` 代码块
