@@ -45,6 +45,9 @@ public sealed class QuestionProducer : IAsyncDisposable
     // 生产者任务
     private Task? _workerTask;
 
+    // 题目序号（用于生成稳定递增 Id）
+    private int _questionSequence;
+
     /// <summary>
     ///     构造题目生产者。
     /// </summary>
@@ -204,7 +207,6 @@ public sealed class QuestionProducer : IAsyncDisposable
                 {
                     // 3) 获取快照
                     var snapshot = _snapshotProvider();
-
                     // 4) 从上游批量拉题
                     // usePlugin 决定是否启用工具插件（true=工具调用，false=纯文本 JSON）
                     var batch = await _source.FetchBatchAsync(
@@ -213,6 +215,9 @@ public sealed class QuestionProducer : IAsyncDisposable
                             _options.UsePlugin,
                             token)
                         .ConfigureAwait(false);
+
+                    EnsureQuestionSequence(snapshot);
+                    batch = AssignQuestionIds(batch, snapshot.Plan.SessionId);
 
                     // 5) 拉成功，连续失败次数清零
                     failures = 0;
@@ -275,6 +280,39 @@ public sealed class QuestionProducer : IAsyncDisposable
         await Task.Delay(delayMs, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    ///     校准题目序号，确保与已答题数量对齐。
+    /// </summary>
+    /// <param name="snapshot">会话快照</param>
+    private void EnsureQuestionSequence(ContextSnapshot snapshot)
+    {
+        if (_questionSequence >= snapshot.AnsweredQuestions.Count)
+            return;
+
+        _questionSequence = snapshot.AnsweredQuestions.Count;
+    }
+
+    /// <summary>
+    ///     覆盖模型生成的题目 Id，改为会话内递增编号。
+    /// </summary>
+    /// <param name="batch">批量题目</param>
+    /// <param name="sessionId">会话标识</param>
+    /// <returns>替换后的题目列表</returns>
+    private List<Question> AssignQuestionIds(List<Question> batch, string sessionId)
+    {
+        var updated = new List<Question>(batch.Count);
+        foreach (var question in batch)
+        {
+            var id = $"{sessionId}_q{++_questionSequence:D3}";
+            updated.Add(question with { Id = id });
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    ///     释放检查：若已释放则抛异常。
+    /// </summary>
     private void ThrowIfDisposed()
     {
         if (Volatile.Read(ref _disposed) != 1) return;
