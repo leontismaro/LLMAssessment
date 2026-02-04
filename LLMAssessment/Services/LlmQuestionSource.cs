@@ -2,12 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using LLMAssessment.Abstractions;
 using LLMAssessment.Models;
-using LLMAssessment.Models.Configuration;
 using LLMAssessment.Models.Dto;
 using LLMAssessment.Models.SessionRuntime;
 using LLMAssessment.Plugins;
 using LLMAssessment.Utilities;
-using Microsoft.Extensions.Options;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 
@@ -25,28 +23,24 @@ public sealed class LlmQuestionSource : IQuestionSource
 
     private readonly ILlmKernelFactory _kernelFactory;
     private readonly ISystemPromptBuilder _promptBuilder;
-    private readonly PromptTemplateOptions _templateOptions;
-    private readonly PromptTemplateParser _templateParser;
+    private readonly IPromptTemplateProvider _templateProvider;
 
     public LlmQuestionSource(
-        PromptTemplateParser parser,
+        IPromptTemplateProvider templateProvider,
         ISystemPromptBuilder promptBuilder,
         ILlmKernelFactory kernelFactory,
         KernelCoordinator kernelCoordinator,
-        IOptions<PromptTemplateOptions> templateOptions,
         IGuardPromptProvider? guardPromptProvider = null)
     {
-        ArgumentNullException.ThrowIfNull(parser);
+        ArgumentNullException.ThrowIfNull(templateProvider);
         ArgumentNullException.ThrowIfNull(promptBuilder);
         ArgumentNullException.ThrowIfNull(kernelFactory);
         ArgumentNullException.ThrowIfNull(kernelCoordinator);
-        ArgumentNullException.ThrowIfNull(templateOptions);
 
-        _templateParser = parser;
+        _templateProvider = templateProvider;
         _promptBuilder = promptBuilder;
         _kernelFactory = kernelFactory;
         _kernelCoordinator = kernelCoordinator;
-        _templateOptions = templateOptions.Value;
         _guardPromptProvider = guardPromptProvider;
     }
 
@@ -101,27 +95,7 @@ public sealed class LlmQuestionSource : IQuestionSource
         if (string.IsNullOrWhiteSpace(promptKey))
             throw new InvalidOperationException("PromptKey 为空，无法定位模板文件。");
 
-        var templatePath = ResolveTemplatePath(promptKey);
-        if (!File.Exists(templatePath))
-            throw new FileNotFoundException($"未找到 Prompt 模板文件: {templatePath}", templatePath);
-
-        return _templateParser.ParseFile(templatePath);
-    }
-
-    /// <summary>
-    ///     解析模板路径（支持绝对/相对路径）。
-    /// </summary>
-    private string ResolveTemplatePath(string promptKey)
-    {
-        if (Path.IsPathRooted(promptKey))
-            return promptKey;
-
-        var root = _templateOptions.TemplateDirectory;
-        var baseDir = Path.IsPathRooted(root)
-            ? root
-            : Path.Combine(AppContext.BaseDirectory, root);
-
-        return Path.Combine(baseDir, promptKey);
+        return _templateProvider.GetTemplate(promptKey);
     }
 
     /// <summary>
@@ -161,6 +135,8 @@ public sealed class LlmQuestionSource : IQuestionSource
     {
         var plugin = new QuestionSubmissionPlugin();
         var kernelPlugin = KernelPluginFactory.CreateFromObject(plugin);
+        
+        
         var result = await _kernelCoordinator.InvokeWithPluginAsync(
                 kernel,
                 history,
