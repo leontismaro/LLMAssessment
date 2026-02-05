@@ -121,3 +121,5 @@ TestResults/
 *.backup
 *.bak
 *.orig
+
+/LLMAssessment/smokelog.txt
