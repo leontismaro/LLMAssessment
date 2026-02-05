@@ -18,7 +18,7 @@ public sealed class LlmQuestionSource : IQuestionSource
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly IGuardPromptProvider? _guardPromptProvider;
+    private readonly IQuestionChatHistoryBuilder _historyBuilder;
     private readonly KernelCoordinator _kernelCoordinator;
 
     private readonly ILlmKernelFactory _kernelFactory;
@@ -31,7 +31,8 @@ public sealed class LlmQuestionSource : IQuestionSource
         ISystemPromptBuilder promptBuilder,
         ILlmKernelFactory kernelFactory,
         KernelCoordinator kernelCoordinator,
-        IGuardPromptProvider? guardPromptProvider = null)
+        IGuardPromptProvider? guardPromptProvider = null,
+        IQuestionChatHistoryBuilder? historyBuilder = null)
     {
         ArgumentNullException.ThrowIfNull(templateProvider);
         ArgumentNullException.ThrowIfNull(promptBuilder);
@@ -42,7 +43,7 @@ public sealed class LlmQuestionSource : IQuestionSource
         _promptBuilder = promptBuilder;
         _kernelFactory = kernelFactory;
         _kernelCoordinator = kernelCoordinator;
-        _guardPromptProvider = guardPromptProvider;
+        _historyBuilder = historyBuilder ?? new QuestionChatHistoryBuilder(guardPromptProvider);
     }
 
     /// <summary>
@@ -131,7 +132,7 @@ public sealed class LlmQuestionSource : IQuestionSource
                 cancellationToken)
             .ConfigureAwait(false);
 
-        var history = BuildHistory(systemPrompt, usePlugin);
+        var history = _historyBuilder.Build(systemPrompt, snapshot, batchSize, usePlugin);
 
         return usePlugin
             ? await FetchByToolAsync(kernel, history, cancellationToken).ConfigureAwait(false)
@@ -165,33 +166,6 @@ public sealed class LlmQuestionSource : IQuestionSource
                 arguments,
                 cancellationToken)
             .ConfigureAwait(false);
-    }
-
-    /// <summary>
-    ///     组装系统对话历史（含 Guard 与系统 Prompt）。
-    /// </summary>
-    private ChatHistory BuildHistory(string systemPrompt, bool usePlugin)
-    {
-        var history = new ChatHistory();
-        var guard = GetGuardPrompt(usePlugin);
-        if (!string.IsNullOrWhiteSpace(guard))
-            history.AddSystemMessage(guard);
-
-        history.AddSystemMessage(systemPrompt);
-        return history;
-    }
-
-    /// <summary>
-    ///     根据模式选择 Guard 提示。
-    /// </summary>
-    private string? GetGuardPrompt(bool usePlugin)
-    {
-        if (_guardPromptProvider is null)
-            return null;
-
-        return usePlugin
-            ? _guardPromptProvider.GetToolGuard()
-            : _guardPromptProvider.GetJsonGuard();
     }
 
     /// <summary>
