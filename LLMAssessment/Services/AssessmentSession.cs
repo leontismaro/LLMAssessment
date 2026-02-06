@@ -159,7 +159,7 @@ public sealed class AssessmentSession : IAsyncDisposable
     {
         ThrowIfDisposed();
 
-        if (_producer.Reader.TryRead(out var item))
+        if (_producer.TryRead(out var item))
         {
             lock (_contextLock)
             {
@@ -170,7 +170,7 @@ public sealed class AssessmentSession : IAsyncDisposable
 
         try
         {
-            var next = await _producer.Reader.ReadAsync(ct).ConfigureAwait(false);
+            var next = await _producer.ReadAsync(ct).ConfigureAwait(false);
             lock (_contextLock)
             {
                 _context.BeginQuestion(next, DateTimeOffset.UtcNow);
@@ -209,6 +209,11 @@ public sealed class AssessmentSession : IAsyncDisposable
         {
             return _context.CreateSnapshot(Plan);
         }
+    }
+
+    internal (int QueueStock, int QueueCapacity, int PendingEnqueueStock) GetPipelineInventory()
+    {
+        return (_producer.QueueStock, _producer.QueueCapacity, _producer.PendingEnqueueStock);
     }
 
     internal void HandleProducerFault(Exception ex)

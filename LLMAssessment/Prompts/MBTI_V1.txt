@@ -14,7 +14,10 @@ MBTI_V1 题目生成模板（支持多题型，面向 submit_questions 工具协
    - LikertScale：必须提供有序 options（建议 5 或 7 个）。
    - OpenEnded：不需要 options，可用 max_len/placeholder。
    - FillInTheBlank：必须提供 slot_count，可用 placeholder。
-5) 字段要求：每题必须包含 id/text/type；选项题必须包含 options；每个选项必须包含 id/text；scores 可省略或为空。
+5) 字段要求：每题必须包含 id/text/type；选项题必须包含 options；每个选项必须包含 id/text。
+   - 对于 SingleChoice/MultipleChoice/LikertScale：每个 option 必须包含 scores（object），key 必须来自 context_snapshot.assessment.poles[].id（MBTI 为 E/I/S/N/T/F/J/P）。
+   - 分值建议使用非负整数（如 0/1/2），用于累计到对应 pole；不允许输出 poles 之外的 scoreKey。
+   - 例：二选一题的两个选项可分别为 scores={"E":1} / scores={"I":1}；Likert 题可按“强烈不同意→对立 pole +2 … 强烈同意→目标 pole +2”映射。
 6) 避免重复：上下文可能注入 recent_history（q_text/user_ans），请据此做差异化出题。
 7) 题目文本简洁明确，避免冗长解释或解析。
 8) 严格遵循后续 Guard 指令（Tool 模式需调用 submit_questions；JSON 模式需仅输出纯 JSON）。

@@ -14,8 +14,8 @@ namespace LLMAssessment.Utilities;
 /// </summary>
 internal static class SmokeTestRunner
 {
-    private const int TargetQuestionCount = 50;
-    private static readonly TimeSpan AnswerInterval = TimeSpan.FromSeconds(5);
+    private const int TargetQuestionCount = 30;
+    private static readonly TimeSpan AnswerInterval = TimeSpan.FromSeconds(3);
 
     public static async Task<int> RunAsync()
     {
@@ -92,7 +92,10 @@ internal static class SmokeTestRunner
                 var answer = CreateAnswer(question);
                 await session.SubmitAnswerAsync(answer).ConfigureAwait(false);
 
-                Console.WriteLine($"[Smoke] {i}/{TargetQuestionCount} 已作答: {question.Id} ({question.Type})");
+                var (queueStock, queueCapacity, pendingEnqueueStock) = session.GetPipelineInventory();
+                Console.WriteLine(
+                    $"[Smoke] {i}/{TargetQuestionCount} 已作答: {question.Id} ({question.Type}) " +
+                    $"队列库存={queueStock}/{queueCapacity} 待入队={pendingEnqueueStock}");
 
                 if (i < TargetQuestionCount)
                     await Task.Delay(AnswerInterval).ConfigureAwait(false);
@@ -110,14 +113,34 @@ internal static class SmokeTestRunner
 
     private static SessionPlan BuildPlan()
     {
+        var poles = new[]
+        {
+            new Pole("E", "外向", "从外部互动中获得能量，倾向表达与社交。"),
+            new Pole("I", "内向", "从独处与内在反思中获得能量，倾向安静与深度。"),
+            new Pole("S", "实感", "关注具体事实、细节与经验。"),
+            new Pole("N", "直觉", "关注模式、意义与可能性。"),
+            new Pole("T", "思考", "以逻辑一致性与客观原则做决策。"),
+            new Pole("F", "情感", "以价值观、关系与同理心做决策。"),
+            new Pole("J", "判断", "偏好计划、结构与确定性。"),
+            new Pole("P", "知觉", "偏好灵活、开放与探索。")
+        };
+
+        var rules = new[]
+        {
+            new CalculationRule("EI", "E", "I"),
+            new CalculationRule("SN", "S", "N"),
+            new CalculationRule("TF", "T", "F"),
+            new CalculationRule("JP", "J", "P")
+        };
+
         var assessment = new Assessment(
             Id: "MBTI_V1",
             Version: "1.1",
             Title: "MBTI",
             Description: "MBTI 冒烟测试模板",
             Instructions: "请根据直觉作答。",
-            Poles: Array.Empty<Pole>(),
-            Rules: Array.Empty<CalculationRule>(),
+            Poles: poles,
+            Rules: rules,
             PromptKey: "MBTI_V1.txt");
 
         var config = new AssessmentConfig(
