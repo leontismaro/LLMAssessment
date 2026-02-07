@@ -28,10 +28,13 @@ public sealed class PromptTemplateStore : IPromptTemplateProvider
     }
 
     /// <inheritdoc />
-    public PromptTemplate GetTemplate(string promptKey)
+    public PromptTemplate GetTemplate(string promptKey, string? version = null)
     {
         if (string.IsNullOrWhiteSpace(promptKey))
             throw new ArgumentException("PromptKey 不能为空。", nameof(promptKey));
+
+        if (!string.IsNullOrWhiteSpace(version))
+            throw new NotSupportedException("文件模板提供者不支持按版本号查询，请改用 SQLite 模板提供者。");
 
         var templatePath = ResolveTemplatePath(promptKey);
         if (!File.Exists(templatePath))
@@ -44,6 +47,12 @@ public sealed class PromptTemplateStore : IPromptTemplateProvider
                 LazyThreadSafetyMode.ExecutionAndPublication));
 
         return lazyTemplate.Value;
+    }
+
+    /// <inheritdoc />
+    public PromptTemplate GetTemplateByVersionId(long promptVersionId)
+    {
+        throw new NotSupportedException("文件模板提供者不支持按主键查询，请改用 SQLite 模板提供者。");
     }
 
     /// <summary>

@@ -1,0 +1,81 @@
+{
+  "assessmentId": "MBTI_V1",
+  "version": "1.0.0",
+  "displayName": "MBTI",
+  "promptKey": "MBTI_V1",
+  "promptVersion": "1.0.0",
+  "promptFile": "MBTI_V1.txt",
+  "isPublished": true,
+  "assessment": {
+    "id": "MBTI_V1",
+    "ver": "1.1",
+    "title": "MBTI",
+    "desc": "MBTI 系统默认模板",
+    "instr": "请根据直觉作答。",
+    "poles": [
+      {
+        "id": "E",
+        "name": "外向",
+        "desc": "从外部互动中获得能量，倾向表达与社交。"
+      },
+      {
+        "id": "I",
+        "name": "内向",
+        "desc": "从独处与内在反思中获得能量，倾向安静与深度。"
+      },
+      {
+        "id": "S",
+        "name": "实感",
+        "desc": "关注具体事实、细节与经验。"
+      },
+      {
+        "id": "N",
+        "name": "直觉",
+        "desc": "关注模式、意义与可能性。"
+      },
+      {
+        "id": "T",
+        "name": "思考",
+        "desc": "以逻辑一致性与客观原则做决策。"
+      },
+      {
+        "id": "F",
+        "name": "情感",
+        "desc": "以价值观、关系与同理心做决策。"
+      },
+      {
+        "id": "J",
+        "name": "判断",
+        "desc": "偏好计划、结构与确定性。"
+      },
+      {
+        "id": "P",
+        "name": "知觉",
+        "desc": "偏好灵活、开放与探索。"
+      }
+    ],
+    "rules": [
+      {
+        "dim": "EI",
+        "pos": "E",
+        "neg": "I"
+      },
+      {
+        "dim": "SN",
+        "pos": "S",
+        "neg": "N"
+      },
+      {
+        "dim": "TF",
+        "pos": "T",
+        "neg": "F"
+      },
+      {
+        "dim": "JP",
+        "pos": "J",
+        "neg": "P"
+      }
+    ],
+    "prompt_key": "MBTI_V1"
+  }
+}
