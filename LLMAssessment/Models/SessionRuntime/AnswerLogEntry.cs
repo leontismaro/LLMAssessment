@@ -16,13 +16,17 @@ internal sealed class AnswerLogEntry
     /// <param name="presentedAtUtc">题目展示时间（UTC）</param>
     /// <param name="answeredAtUtc">作答时间（UTC）</param>
     /// <param name="elapsedMs">作答耗时（毫秒）</param>
+    /// <param name="scoringStatus">评分状态</param>
+    /// <param name="feedback">评分反馈</param>
     internal AnswerLogEntry(
         long id,
         Question question,
         UserAnswer answer,
         DateTimeOffset presentedAtUtc,
         DateTimeOffset answeredAtUtc,
-        long elapsedMs)
+        long elapsedMs,
+        AnswerScoringStatus scoringStatus = AnswerScoringStatus.None,
+        string? feedback = null)
     {
         Id = id;
         Question = question;
@@ -30,6 +34,8 @@ internal sealed class AnswerLogEntry
         PresentedAtUtc = presentedAtUtc;
         AnsweredAtUtc = answeredAtUtc;
         ElapsedMs = elapsedMs;
+        ScoringStatus = scoringStatus;
+        Feedback = feedback;
     }
 
     /// <summary>
@@ -65,7 +71,7 @@ internal sealed class AnswerLogEntry
     /// <summary>
     ///     当前评分状态。
     /// </summary>
-    public AnswerScoringStatus ScoringStatus { get; private set; } = AnswerScoringStatus.None;
+    public AnswerScoringStatus ScoringStatus { get; private set; }
 
     /// <summary>
     ///     评分反馈。

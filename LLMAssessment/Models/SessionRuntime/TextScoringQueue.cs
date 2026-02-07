@@ -74,4 +74,24 @@ internal sealed class TextScoringQueue
     {
         _inFlight.Remove(answerRecordId);
     }
+
+    /// <summary>
+    ///     从持久化快照恢复队列状态。
+    /// </summary>
+    /// <param name="pending">待评分 ID</param>
+    /// <param name="inFlight">进行中 ID</param>
+    public void Load(IReadOnlyList<long> pending, IReadOnlyList<long>? inFlight = null)
+    {
+        ArgumentNullException.ThrowIfNull(pending);
+
+        _pending.Clear();
+        _inFlight.Clear();
+
+        if (inFlight is not null)
+            foreach (var id in inFlight.Where(id => id > 0))
+                _inFlight.Add(id);
+
+        foreach (var id in pending.Where(id => id > 0))
+            _pending.Enqueue(id);
+    }
 }

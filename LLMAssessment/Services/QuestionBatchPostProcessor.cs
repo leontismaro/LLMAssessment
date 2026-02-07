@@ -22,10 +22,9 @@ internal sealed class QuestionBatchPostProcessor
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(rawBatch);
 
-        _idAssigner.Align(snapshot.AnsweredQuestions.Count);
+        _idAssigner.Align(snapshot.IssuedQuestionSequence);
         var batch = _idAssigner.Assign(rawBatch);
         _validator.Validate(batch);
         return batch;
     }
 }
-

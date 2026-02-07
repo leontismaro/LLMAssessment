@@ -4,6 +4,7 @@ using LLMAssessment.Models.Configuration;
 using LLMAssessment.Models.Dto;
 using LLMAssessment.Models.Enums;
 using LLMAssessment.Services;
+using LLMAssessment.Services.Persistence;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -52,12 +53,29 @@ internal static class SmokeTestRunner
             GlobalEndpoint = string.IsNullOrWhiteSpace(endpoint) ? null : endpoint
         };
 
-        var templateOptions = Options.Create(new PromptTemplateOptions
+        var catalogOptions = Options.Create(new TemplateCatalogOptions
         {
-            TemplateDirectory = ResolvePromptDirectory()
+            DatabasePath = ResolveCatalogDatabasePath(),
+            PromptDirectory = ResolvePromptDirectory(),
+            SystemTemplateDirectory = ResolveSystemTemplateDirectory()
         });
+
+        var assessmentCatalog = new SqliteAssessmentCatalog(
+            catalogOptions,
+            loggerFactory.CreateLogger<SqliteAssessmentCatalog>());
+        await assessmentCatalog.EnsureSchemaAsync().ConfigureAwait(false);
+        await assessmentCatalog.SeedSystemTemplatesAsync().ConfigureAwait(false);
+        var sessionStore = new SqliteSessionStore(catalogOptions, loggerFactory.CreateLogger<SqliteSessionStore>());
+        await sessionStore.EnsureSchemaAsync().ConfigureAwait(false);
+
+        var mbtiVersion = await assessmentCatalog
+            .GetAssessmentVersionAsync("MBTI_V1", "1.0.0")
+            .ConfigureAwait(false);
+        if (mbtiVersion is null)
+            throw new InvalidOperationException("未找到系统模板 MBTI_V1@1.0.0。");
+
         var templateParser = new PromptTemplateParser();
-        var templateStore = new PromptTemplateStore(templateParser, templateOptions);
+        var templateStore = new SqlitePromptTemplateProvider(templateParser, catalogOptions);
         var promptBuilder = new SystemPromptBuilder();
         var kernelFactory = new LlmKernelFactory(Options.Create(llmOptions), loggerFactory.CreateLogger<LlmKernelFactory>());
         var kernelCoordinator = new KernelCoordinator(loggerFactory.CreateLogger<KernelCoordinator>());
@@ -67,8 +85,8 @@ internal static class SmokeTestRunner
             kernelFactory,
             kernelCoordinator);
 
-        var sessionFactory = new SessionFactory(loggerFactory);
-        var plan = BuildPlan();
+        var sessionFactory = new SessionFactory(loggerFactory, sessionStore);
+        var plan = BuildPlan(mbtiVersion.Assessment, mbtiVersion.AssessmentVersionId);
 
         var sessionOptions = new SessionOptions
         {
@@ -111,37 +129,9 @@ internal static class SmokeTestRunner
         return 0;
     }
 
-    private static SessionPlan BuildPlan()
+    private static SessionPlan BuildPlan(Assessment assessment, long assessmentVersionId)
     {
-        var poles = new[]
-        {
-            new Pole("E", "外向", "从外部互动中获得能量，倾向表达与社交。"),
-            new Pole("I", "内向", "从独处与内在反思中获得能量，倾向安静与深度。"),
-            new Pole("S", "实感", "关注具体事实、细节与经验。"),
-            new Pole("N", "直觉", "关注模式、意义与可能性。"),
-            new Pole("T", "思考", "以逻辑一致性与客观原则做决策。"),
-            new Pole("F", "情感", "以价值观、关系与同理心做决策。"),
-            new Pole("J", "判断", "偏好计划、结构与确定性。"),
-            new Pole("P", "知觉", "偏好灵活、开放与探索。")
-        };
-
-        var rules = new[]
-        {
-            new CalculationRule("EI", "E", "I"),
-            new CalculationRule("SN", "S", "N"),
-            new CalculationRule("TF", "T", "F"),
-            new CalculationRule("JP", "J", "P")
-        };
-
-        var assessment = new Assessment(
-            Id: "MBTI_V1",
-            Version: "1.1",
-            Title: "MBTI",
-            Description: "MBTI 冒烟测试模板",
-            Instructions: "请根据直觉作答。",
-            Poles: poles,
-            Rules: rules,
-            PromptKey: "MBTI_V1.txt");
+        ArgumentNullException.ThrowIfNull(assessment);
 
         var config = new AssessmentConfig(
             TestType.MBTI,
@@ -154,7 +144,13 @@ internal static class SmokeTestRunner
             TemplateId: assessment,
             Config: config,
             Profile: UserProfile.Anonymous,
-            CreatedAtUtc: DateTime.UtcNow);
+            CreatedAtUtc: DateTime.UtcNow,
+            AssessmentVersionId: assessmentVersionId);
+    }
+
+    private static string ResolveCatalogDatabasePath()
+    {
+        return GetEnv("TEMPLATE_CATALOG_DB") ?? "state-store/llm-assessment.db";
     }
 
     private static string ResolvePromptDirectory()
@@ -169,6 +165,20 @@ internal static class SmokeTestRunner
             return nested;
 
         return "Prompts";
+    }
+
+    private static string ResolveSystemTemplateDirectory()
+    {
+        var cwd = Directory.GetCurrentDirectory();
+        var direct = Path.Combine(cwd, "Templates", "System");
+        if (Directory.Exists(direct))
+            return direct;
+
+        var nested = Path.Combine(cwd, "LLMAssessment", "Templates", "System");
+        if (Directory.Exists(nested))
+            return nested;
+
+        return "Templates/System";
     }
 
     private static UserAnswer CreateAnswer(Question question)

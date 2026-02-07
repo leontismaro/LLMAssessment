@@ -27,6 +27,11 @@ internal sealed class ScoreLedger
     public IReadOnlyDictionary<QuestionType, int> QuestionTypeCounts => _questionTypeCounts;
 
     /// <summary>
+    ///     已应用计分增量（按记录 ID）。
+    /// </summary>
+    public IReadOnlyDictionary<long, ScoreDelta> Applied => _applied;
+
+    /// <summary>
     ///     最近一次更新时间（UTC）。
     /// </summary>
     public DateTimeOffset UpdatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
@@ -64,6 +69,50 @@ internal sealed class ScoreLedger
         ApplyDelta(delta.Deltas, false);
         _applied[answerRecordId] = delta;
         UpdatedAtUtc = nowUtc;
+    }
+
+    /// <summary>
+    ///     查询某条记录是否已有应用的计分增量。
+    /// </summary>
+    /// <param name="answerRecordId">答题记录 ID</param>
+    /// <param name="delta">计分增量</param>
+    public bool TryGetAppliedDelta(long answerRecordId, out ScoreDelta? delta)
+    {
+        var ok = _applied.TryGetValue(answerRecordId, out var value);
+        delta = value;
+        return ok;
+    }
+
+    /// <summary>
+    ///     从持久化快照恢复账本状态。
+    /// </summary>
+    /// <param name="totals">累计分值</param>
+    /// <param name="questionTypeCounts">题型计数</param>
+    /// <param name="applied">已应用增量</param>
+    /// <param name="updatedAtUtc">更新时间</param>
+    public void Load(
+        IReadOnlyDictionary<string, double> totals,
+        IReadOnlyDictionary<QuestionType, int> questionTypeCounts,
+        IReadOnlyDictionary<long, ScoreDelta> applied,
+        DateTimeOffset updatedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(totals);
+        ArgumentNullException.ThrowIfNull(questionTypeCounts);
+        ArgumentNullException.ThrowIfNull(applied);
+
+        _totals.Clear();
+        foreach (var (key, value) in totals)
+            _totals[key] = value;
+
+        _questionTypeCounts.Clear();
+        foreach (var (type, count) in questionTypeCounts)
+            _questionTypeCounts[type] = count;
+
+        _applied.Clear();
+        foreach (var (recordId, delta) in applied)
+            _applied[recordId] = delta;
+
+        UpdatedAtUtc = updatedAtUtc;
     }
 
     /// <summary>

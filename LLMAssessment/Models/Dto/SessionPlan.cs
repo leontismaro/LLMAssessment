@@ -11,10 +11,12 @@ namespace LLMAssessment.Models.Dto;
 /// <param name="Config">系统级控制参数</param>
 /// <param name="Profile">用户级画像数据</param>
 /// <param name="CreatedAtUtc">创建时间 (UTC)</param>
+/// <param name="AssessmentVersionId">关联的模板版本主键（可空，用于向后兼容）</param>
 public sealed record SessionPlan(
     string SessionId,
     Assessment TemplateId,
     AssessmentConfig Config,
     UserProfile Profile,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    long? AssessmentVersionId = null
 );

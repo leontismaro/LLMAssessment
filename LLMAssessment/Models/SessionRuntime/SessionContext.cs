@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using LLMAssessment.Models;
 using LLMAssessment.Models.Dto;
 using LLMAssessment.Models.Enums;
+using LLMAssessment.Models.SessionPersistence;
 
 namespace LLMAssessment.Models.SessionRuntime;
 
@@ -47,6 +48,11 @@ internal sealed class SessionContext
     public DateTimeOffset? CurrentPresentedAtUtc { get; private set; }
 
     /// <summary>
+    ///     已展示题目序号（用于恢复后延续题号）。
+    /// </summary>
+    public int IssuedQuestionSequence { get; private set; }
+
+    /// <summary>
     ///     已答题数量。
     /// </summary>
     public int AnsweredCount => AnswerLog.Count;
@@ -81,7 +87,8 @@ internal sealed class SessionContext
             questionTypeCounts,
             Metadata.CreatedAtUtc,
             Metadata.LastActiveAtUtc,
-            Metadata.EndedAtUtc);
+            Metadata.EndedAtUtc,
+            IssuedQuestionSequence);
     }
 
     /// <summary>
@@ -104,6 +111,7 @@ internal sealed class SessionContext
 
         CurrentQuestion = question;
         CurrentPresentedAtUtc = nowUtc;
+        IssuedQuestionSequence = Math.Max(IssuedQuestionSequence, TryParseQuestionSequence(question.Id));
         Touch(nowUtc);
     }
 
@@ -227,5 +235,100 @@ internal sealed class SessionContext
         record.MarkFailed(feedback);
         TextScoringQueue.MarkFailed(answerRecordId);
         return true;
+    }
+
+    /// <summary>
+    ///     从持久化快照恢复上下文状态。
+    /// </summary>
+    /// <param name="snapshot">会话快照</param>
+    public void RestoreFromSnapshot(SessionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var records = new List<AnswerLogEntry>(snapshot.Answers.Count);
+        var applied = new Dictionary<long, ScoreDelta>();
+        var totals = new Dictionary<string, double>(StringComparer.Ordinal);
+        var questionTypeCounts = new Dictionary<QuestionType, int>();
+        var pendingTextScoringIds = new List<long>();
+        var maxSequence = 0;
+
+        foreach (var answerSnapshot in snapshot.Answers.OrderBy(item => item.AnswerRecordId))
+        {
+            var record = new AnswerLogEntry(
+                answerSnapshot.AnswerRecordId,
+                answerSnapshot.Question,
+                answerSnapshot.Answer,
+                answerSnapshot.PresentedAtUtc,
+                answerSnapshot.AnsweredAtUtc,
+                answerSnapshot.ElapsedMs,
+                answerSnapshot.ScoringStatus,
+                answerSnapshot.Feedback);
+
+            records.Add(record);
+
+            questionTypeCounts.TryGetValue(answerSnapshot.Question.Type, out var count);
+            questionTypeCounts[answerSnapshot.Question.Type] = count + 1;
+
+            var currentSequence = TryParseQuestionSequence(answerSnapshot.Question.Id);
+            if (currentSequence > maxSequence)
+                maxSequence = currentSequence;
+
+            if (answerSnapshot.ScoringStatus == AnswerScoringStatus.PendingLlm)
+                pendingTextScoringIds.Add(answerSnapshot.AnswerRecordId);
+
+            if (answerSnapshot.ScoreDelta is null || answerSnapshot.ScoreDelta.Count == 0)
+                continue;
+
+            var delta = new ScoreDelta(new ReadOnlyDictionary<string, double>(
+                new Dictionary<string, double>(answerSnapshot.ScoreDelta, StringComparer.Ordinal)));
+            applied[answerSnapshot.AnswerRecordId] = delta;
+
+            foreach (var (key, value) in delta.Deltas)
+            {
+                totals.TryGetValue(key, out var existing);
+                totals[key] = existing + value;
+            }
+        }
+
+        AnswerLog.Load(records);
+        ScoreLedger.Load(totals, questionTypeCounts, applied, snapshot.Metadata.LastActiveAtUtc);
+        Metadata.Restore(snapshot.Metadata.CreatedAtUtc, snapshot.Metadata.LastActiveAtUtc, snapshot.Metadata.EndedAtUtc);
+
+        CurrentQuestion = snapshot.CurrentQuestion;
+        CurrentPresentedAtUtc = snapshot.CurrentPresentedAtUtc;
+
+        var currentQuestionSequence = snapshot.CurrentQuestion is null
+            ? 0
+            : TryParseQuestionSequence(snapshot.CurrentQuestion.Id);
+
+        IssuedQuestionSequence = Math.Max(snapshot.IssuedQuestionSequence, Math.Max(maxSequence, currentQuestionSequence));
+        TextScoringQueue.Load(pendingTextScoringIds);
+    }
+
+    /// <summary>
+    ///     手动设置已展示题目序号。
+    /// </summary>
+    /// <param name="sequence">序号</param>
+    public void SetIssuedQuestionSequence(int sequence)
+    {
+        if (sequence < 0)
+            throw new ArgumentOutOfRangeException(nameof(sequence), "序号不能为负数。");
+
+        IssuedQuestionSequence = sequence;
+    }
+
+    private static int TryParseQuestionSequence(string questionId)
+    {
+        if (string.IsNullOrWhiteSpace(questionId))
+            return 0;
+
+        var marker = questionId.LastIndexOf("_q", StringComparison.Ordinal);
+        if (marker < 0 || marker + 2 >= questionId.Length)
+            return 0;
+
+        var number = questionId[(marker + 2)..];
+        return int.TryParse(number, out var sequence) && sequence > 0
+            ? sequence
+            : 0;
     }
 }

@@ -8,7 +8,7 @@ internal sealed class SessionMetadata
     /// <summary>
     ///     会话创建时间（UTC）。
     /// </summary>
-    public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
     ///     最后活跃时间（UTC）。
@@ -42,5 +42,21 @@ internal sealed class SessionMetadata
     {
         EndedAtUtc = nowUtc;
         LastActiveAtUtc = nowUtc;
+    }
+
+    /// <summary>
+    ///     从持久化快照恢复元数据。
+    /// </summary>
+    /// <param name="createdAtUtc">创建时间（UTC）</param>
+    /// <param name="lastActiveAtUtc">最后活跃时间（UTC）</param>
+    /// <param name="endedAtUtc">结束时间（UTC）</param>
+    public void Restore(
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset lastActiveAtUtc,
+        DateTimeOffset? endedAtUtc)
+    {
+        CreatedAtUtc = createdAtUtc;
+        LastActiveAtUtc = lastActiveAtUtc;
+        EndedAtUtc = endedAtUtc;
     }
 }

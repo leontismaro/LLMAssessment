@@ -3,7 +3,7 @@ namespace LLMAssessment.Models.SessionRuntime;
 /// <summary>
 ///     作答评分状态枚举。
 /// </summary>
-internal enum AnswerScoringStatus
+public enum AnswerScoringStatus
 {
     /// <summary>
     ///     未评分。

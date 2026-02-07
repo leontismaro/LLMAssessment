@@ -111,6 +111,11 @@ public sealed class QuestionProducer : IAsyncDisposable
     public int PendingEnqueueStock => Volatile.Read(ref _pendingEnqueueStock);
 
     /// <summary>
+    ///     是否已启动。
+    /// </summary>
+    public bool IsStarted => Volatile.Read(ref _started) == 1;
+
+    /// <summary>
     ///     尝试读取一题并更新库存计数。
     /// </summary>
     public bool TryRead([NotNullWhen(true)] out Question? question)

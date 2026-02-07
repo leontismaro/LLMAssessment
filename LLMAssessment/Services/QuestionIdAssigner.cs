@@ -20,16 +20,17 @@ internal sealed class QuestionIdAssigner
     }
 
     /// <summary>
-    ///     对齐题目序号，确保与已答题数量一致（仅向前推进，不回退）。
+    ///     对齐题目序号（仅向前推进，不回退）。
     /// </summary>
-    public void Align(int answeredCount)
+    /// <param name="issuedSequence">当前已发放最大题号序列</param>
+    public void Align(int issuedSequence)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(answeredCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(issuedSequence);
 
-        if (_sequence >= answeredCount)
+        if (_sequence >= issuedSequence)
             return;
 
-        _sequence = answeredCount;
+        _sequence = issuedSequence;
     }
 
     /// <summary>
@@ -52,4 +53,3 @@ internal sealed class QuestionIdAssigner
         return updated;
     }
 }
-

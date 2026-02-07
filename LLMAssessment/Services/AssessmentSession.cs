@@ -1,7 +1,10 @@
 using System.Threading.Channels;
+using LLMAssessment.Abstractions;
 using LLMAssessment.Models;
+using LLMAssessment.Models.Configuration;
 using LLMAssessment.Models.Dto;
 using LLMAssessment.Models.Enums;
+using LLMAssessment.Models.SessionPersistence;
 using LLMAssessment.Models.SessionRuntime;
 using Microsoft.Extensions.Logging;
 
@@ -12,8 +15,10 @@ namespace LLMAssessment.Services;
 /// </summary>
 public sealed class AssessmentSession : IAsyncDisposable
 {
+    private const int SnapshotSchemaVersion = 1;
+
     // 运行时上下文
-    private readonly SessionContext _context = new();
+    private readonly SessionContext _context;
 
     // 上下文锁
     private readonly object _contextLock = new();
@@ -21,8 +26,14 @@ public sealed class AssessmentSession : IAsyncDisposable
     // 日志记录器
     private readonly ILogger<AssessmentSession> _logger;
 
+    // 会话配置
+    private readonly SessionOptions _options;
+
     // 题目生产者
     private readonly QuestionProducer _producer;
+
+    // 会话存储（可选）
+    private readonly ISessionStore? _sessionStore;
 
     // 状态锁
     private readonly object _stateLock = new();
@@ -37,21 +48,49 @@ public sealed class AssessmentSession : IAsyncDisposable
     ///     构造评估会话实例。
     /// </summary>
     /// <param name="sessionPlan">会话清单</param>
+    /// <param name="sessionOptions">会话配置</param>
     /// <param name="producer">题目生产者</param>
     /// <param name="logger">日志记录器</param>
+    /// <param name="sessionStore">会话持久化存储（可选）</param>
     public AssessmentSession(
         SessionPlan sessionPlan,
+        SessionOptions sessionOptions,
         QuestionProducer producer,
-        ILogger<AssessmentSession> logger)
+        ILogger<AssessmentSession> logger,
+        ISessionStore? sessionStore = null)
+        : this(
+            sessionPlan,
+            sessionOptions,
+            producer,
+            logger,
+            sessionStore,
+            null,
+            SessionState.NotStarted)
+    {
+    }
+
+    internal AssessmentSession(
+        SessionPlan sessionPlan,
+        SessionOptions sessionOptions,
+        QuestionProducer producer,
+        ILogger<AssessmentSession> logger,
+        ISessionStore? sessionStore,
+        SessionContext? sessionContext = null,
+        SessionState initialStatus = SessionState.NotStarted)
     {
         ArgumentNullException.ThrowIfNull(sessionPlan);
+        ArgumentNullException.ThrowIfNull(sessionOptions);
         ArgumentNullException.ThrowIfNull(producer);
         ArgumentNullException.ThrowIfNull(logger);
 
         SessionId = sessionPlan.SessionId;
         Plan = sessionPlan;
+        _options = sessionOptions;
         _logger = logger;
         _producer = producer;
+        _sessionStore = sessionStore;
+        _context = sessionContext ?? new SessionContext();
+        _status = initialStatus;
     }
 
     /// <summary>会话唯一标识符</summary>
@@ -85,7 +124,9 @@ public sealed class AssessmentSession : IAsyncDisposable
             _status = SessionState.InProgress;
         }
 
-        _producer.Start();
+        if (!_producer.IsStarted)
+            _producer.Start();
+
         _logger.LogInformation("会话已启动 SessionId={SessionId}", SessionId);
     }
 
@@ -103,9 +144,11 @@ public sealed class AssessmentSession : IAsyncDisposable
             _status = SessionState.Suspended;
         }
 
-        await _producer.PauseAsync().ConfigureAwait(false);
+        if (_producer.IsStarted)
+            await _producer.PauseAsync().ConfigureAwait(false);
+
         _logger.LogInformation("会话已暂停 SessionId={SessionId}", SessionId);
-        // await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+        await SaveAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -122,7 +165,13 @@ public sealed class AssessmentSession : IAsyncDisposable
             _status = SessionState.InProgress;
         }
 
-        _producer.Resume();
+        // 恢复后的会话第一次 Resume 需要启动生产者；
+        // 运行中暂停后的 Resume 则仅释放暂停闸门。
+        if (_producer.IsStarted)
+            _producer.Resume();
+        else
+            _producer.Start();
+
         _logger.LogInformation("会话已恢复 SessionId={SessionId}", SessionId);
     }
 
@@ -149,7 +198,7 @@ public sealed class AssessmentSession : IAsyncDisposable
         }
 
         await _producer.CompleteAsync(timeout).ConfigureAwait(false);
-        // await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+        await SaveAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -165,6 +214,8 @@ public sealed class AssessmentSession : IAsyncDisposable
             {
                 _context.BeginQuestion(item, DateTimeOffset.UtcNow);
             }
+
+            await SaveAsync(CancellationToken.None).ConfigureAwait(false);
             return item;
         }
 
@@ -176,6 +227,7 @@ public sealed class AssessmentSession : IAsyncDisposable
                 _context.BeginQuestion(next, DateTimeOffset.UtcNow);
             }
 
+            await SaveAsync(CancellationToken.None).ConfigureAwait(false);
             return next;
         }
         catch (ChannelClosedException ex)
@@ -200,7 +252,19 @@ public sealed class AssessmentSession : IAsyncDisposable
         if (!result.IsValid)
             throw new InvalidOperationException(result.FirstError ?? "答案提交失败。");
 
-        // await SaveAsync(ct).ConfigureAwait(false);
+        await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     保存会话状态（若配置了持久化）。
+    /// </summary>
+    public async Task SaveAsync(CancellationToken ct = default)
+    {
+        if (_sessionStore is null)
+            return;
+
+        var snapshot = BuildSnapshot(DateTimeOffset.UtcNow);
+        await _sessionStore.SaveAsync(snapshot, ct).ConfigureAwait(false);
     }
 
     internal ContextSnapshot GetSnapshotSafe()
@@ -222,47 +286,93 @@ public sealed class AssessmentSession : IAsyncDisposable
         {
             _status = SessionState.Faulted;
         }
+
         _logger.LogError(ex, "会话生产者故障 SessionId={SessionId}", SessionId);
+        _ = SaveBestEffortAsync(CancellationToken.None);
     }
 
-    /*
-    
-    /// <summary>
-    ///     保存会话状态（若配置了持久化）。
-    /// </summary>
-    public Task SaveAsync(CancellationToken ct)
+    private SessionSnapshot BuildSnapshot(DateTimeOffset nowUtc)
     {
-        if (_persistence is null)
-            return Task.CompletedTask;
-
-        var state = BuildStateDto(DateTimeOffset.UtcNow);
-        return _persistence.SaveAsync(state, ct);
-    }
-
-    internal void HandleProducerFault(Exception ex)
-    {
+        SessionState status;
         lock (_stateLock)
         {
-            _status = SessionState.Faulted;
+            status = _status;
         }
 
-        _logger.LogError(ex, "会话生产者故障 SessionId={SessionId}", SessionId);
-    }
+        SessionMetadataSnapshot metadata;
+        Question? currentQuestion;
+        DateTimeOffset? currentPresentedAtUtc;
+        int issuedQuestionSequence;
+        List<SessionAnswerSnapshot> answers;
 
-    private SessionStateDto BuildStateDto(DateTimeOffset nowUtc)
-    {
-        ContextSnapshot snapshot;
         lock (_contextLock)
         {
-            snapshot = _context.CreateSnapshot(Plan);
+            metadata = new SessionMetadataSnapshot(
+                _context.Metadata.CreatedAtUtc,
+                _context.Metadata.LastActiveAtUtc,
+                _context.Metadata.EndedAtUtc);
+
+            currentQuestion = _context.CurrentQuestion;
+            currentPresentedAtUtc = _context.CurrentPresentedAtUtc;
+            issuedQuestionSequence = _context.IssuedQuestionSequence;
+            answers = BuildAnswerSnapshotsUnsafe();
         }
 
-        return new SessionStateDto(Plan, _status, snapshot, nowUtc);
+        return new SessionSnapshot(
+            SnapshotSchemaVersion,
+            SessionId,
+            status,
+            Plan,
+            _options,
+            metadata,
+            currentQuestion,
+            currentPresentedAtUtc,
+            issuedQuestionSequence,
+            answers,
+            nowUtc);
     }
 
-    */
-    
-    
+    private List<SessionAnswerSnapshot> BuildAnswerSnapshotsUnsafe()
+    {
+        var result = new List<SessionAnswerSnapshot>(_context.AnswerLog.Count);
+
+        foreach (var record in _context.AnswerLog.Records)
+        {
+            IReadOnlyDictionary<string, double>? scoreDelta = null;
+            if (_context.ScoreLedger.TryGetAppliedDelta(record.Id, out var delta) &&
+                delta is not null &&
+                !delta.IsEmpty)
+            {
+                scoreDelta = new Dictionary<string, double>(delta.Deltas, StringComparer.Ordinal);
+            }
+
+            result.Add(new SessionAnswerSnapshot(
+                record.Id,
+                record.Question,
+                record.Answer,
+                record.PresentedAtUtc,
+                record.AnsweredAtUtc,
+                record.ElapsedMs,
+                record.ScoringStatus,
+                record.Feedback,
+                scoreDelta));
+        }
+
+        return result;
+    }
+
+    private async Task SaveBestEffortAsync(CancellationToken ct)
+    {
+        try
+        {
+            await SaveAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception saveEx)
+        {
+            _logger.LogError(saveEx, "会话故障后保存快照失败 SessionId={SessionId}", SessionId);
+        }
+    }
+
     private void ThrowIfDisposed()
     {
         if (Volatile.Read(ref _disposed) != 1) return;

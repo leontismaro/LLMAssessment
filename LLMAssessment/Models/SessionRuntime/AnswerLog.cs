@@ -75,4 +75,33 @@ internal sealed class AnswerLog
         record = _records.FirstOrDefault(r => r.Id == answerRecordId);
         return record is not null;
     }
+
+    /// <summary>
+    ///     从持久化记录恢复日志状态。
+    /// </summary>
+    /// <param name="records">按时间顺序的记录集合</param>
+    public void Load(IReadOnlyList<AnswerLogEntry> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+
+        _records.Clear();
+        _indexByQuestionId.Clear();
+        _nextId = 1;
+
+        var maxId = 0L;
+        foreach (var record in records.OrderBy(item => item.Id))
+        {
+            if (record.Id <= 0)
+                throw new InvalidOperationException($"答题记录 ID 非法：{record.Id}");
+
+            if (!_indexByQuestionId.TryAdd(record.Question.Id, record.Id))
+                throw new InvalidOperationException($"恢复答题记录失败：题目重复 {record.Question.Id}");
+
+            _records.Add(record);
+            if (record.Id > maxId)
+                maxId = record.Id;
+        }
+
+        _nextId = maxId + 1;
+    }
 }
