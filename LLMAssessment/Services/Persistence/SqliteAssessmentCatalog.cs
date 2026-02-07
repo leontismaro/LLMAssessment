@@ -14,7 +14,7 @@ namespace LLMAssessment.Services.Persistence;
 /// <summary>
 ///     基于 SQLite 的测评模板目录实现。
 /// </summary>
-public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
+public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
 {
     // 目录 JSON 固定无缩进，减少跨环境序列化差异。
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -51,107 +51,6 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
             Mode = SqliteOpenMode.ReadWriteCreate
         };
         _connectionString = builder.ToString();
-    }
-
-    /// <inheritdoc />
-    public async Task EnsureSchemaAsync(CancellationToken ct = default)
-    {
-        await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
-
-        // 使用 WAL 减少写阻塞，适合单机多并发读写场景。
-        await ExecuteNonQueryAsync(connection, null, "PRAGMA journal_mode = WAL;", ct).ConfigureAwait(false);
-
-        // Prompt 版本表：同 prompt_key + version 不可重复。
-        const string createPromptVersionsTable = """
-                                               CREATE TABLE IF NOT EXISTS prompt_versions (
-                                                   prompt_version_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                                   prompt_key TEXT NOT NULL,
-                                                   version TEXT NOT NULL,
-                                                   content TEXT NOT NULL,
-                                                   checksum TEXT NOT NULL,
-                                                   checksum_algo TEXT NOT NULL DEFAULT 'sha256',
-                                                   is_system INTEGER NOT NULL DEFAULT 0,
-                                                   created_at_utc TEXT NOT NULL,
-                                                   UNIQUE (prompt_key, version)
-                                               );
-                                               """;
-
-        // Assessment 主定义（所有权、展示名）与版本数据分离，方便复用与审计。
-        const string createAssessmentDefinitionsTable = """
-                                                       CREATE TABLE IF NOT EXISTS assessment_definitions (
-                                                           assessment_id TEXT PRIMARY KEY,
-                                                           owner_type TEXT NOT NULL,
-                                                           owner_user_id TEXT NULL,
-                                                           display_name TEXT NOT NULL,
-                                                           created_at_utc TEXT NOT NULL
-                                                       );
-                                                       """;
-
-        const string createAssessmentVersionsTable = """
-                                                    CREATE TABLE IF NOT EXISTS assessment_versions (
-                                                        assessment_version_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                                        assessment_id TEXT NOT NULL,
-                                                        version TEXT NOT NULL,
-                                                        assessment_json TEXT NOT NULL,
-                                                        prompt_version_id INTEGER NOT NULL,
-                                                        checksum TEXT NOT NULL,
-                                                        checksum_algo TEXT NOT NULL DEFAULT 'sha256',
-                                                        is_published INTEGER NOT NULL DEFAULT 1,
-                                                        created_at_utc TEXT NOT NULL,
-                                                        UNIQUE (assessment_id, version),
-                                                        FOREIGN KEY (assessment_id) REFERENCES assessment_definitions(assessment_id) ON DELETE CASCADE,
-                                                        FOREIGN KEY (prompt_version_id) REFERENCES prompt_versions(prompt_version_id) ON DELETE RESTRICT
-                                                    );
-                                                    """;
-
-        // 会话表本阶段仅建表，不在本阶段写入。
-        const string createSessionSnapshotsTable = """
-                                                   CREATE TABLE IF NOT EXISTS session_snapshots (
-                                                       session_id TEXT PRIMARY KEY,
-                                                       schema_version INTEGER NOT NULL,
-                                                       status INTEGER NOT NULL,
-                                                       assessment_version_id INTEGER NULL,
-                                                       plan_json TEXT NOT NULL,
-                                                       options_json TEXT NULL,
-                                                       metadata_json TEXT NOT NULL,
-                                                       current_question_json TEXT NULL,
-                                                       current_presented_at_utc TEXT NULL,
-                                                       issued_question_sequence INTEGER NOT NULL DEFAULT 0,
-                                                       updated_at_utc TEXT NOT NULL
-                                                   );
-                                                   """;
-
-        const string createSessionAnswersTable = """
-                                                 CREATE TABLE IF NOT EXISTS session_answers (
-                                                     session_id TEXT NOT NULL,
-                                                     answer_record_id INTEGER NOT NULL,
-                                                     question_id TEXT NOT NULL,
-                                                     question_json TEXT NOT NULL,
-                                                     answer_json TEXT NOT NULL,
-                                                     presented_at_utc TEXT NOT NULL,
-                                                     answered_at_utc TEXT NOT NULL,
-                                                     elapsed_ms INTEGER NOT NULL,
-                                                     scoring_status INTEGER NOT NULL,
-                                                     feedback TEXT NULL,
-                                                     score_delta_json TEXT NULL,
-                                                     PRIMARY KEY (session_id, answer_record_id),
-                                                     UNIQUE (session_id, question_id),
-                                                     FOREIGN KEY (session_id) REFERENCES session_snapshots(session_id) ON DELETE CASCADE
-                                                 );
-                                                 """;
-
-        const string createIndexes = """
-                                     CREATE INDEX IF NOT EXISTS idx_prompt_versions_key ON prompt_versions(prompt_key);
-                                     CREATE INDEX IF NOT EXISTS idx_assessment_versions_assessment_id ON assessment_versions(assessment_id);
-                                     CREATE INDEX IF NOT EXISTS idx_session_answers_session_id ON session_answers(session_id);
-                                     """;
-
-        await ExecuteNonQueryAsync(connection, null, createPromptVersionsTable, ct).ConfigureAwait(false);
-        await ExecuteNonQueryAsync(connection, null, createAssessmentDefinitionsTable, ct).ConfigureAwait(false);
-        await ExecuteNonQueryAsync(connection, null, createAssessmentVersionsTable, ct).ConfigureAwait(false);
-        await ExecuteNonQueryAsync(connection, null, createSessionSnapshotsTable, ct).ConfigureAwait(false);
-        await ExecuteNonQueryAsync(connection, null, createSessionAnswersTable, ct).ConfigureAwait(false);
-        await ExecuteNonQueryAsync(connection, null, createIndexes, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -239,29 +138,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
         long assessmentVersionId,
         CancellationToken ct = default)
     {
-        const string sql = """
-                           SELECT
-                               av.assessment_version_id,
-                               av.assessment_id,
-                               av.version,
-                               ad.display_name,
-                               ad.owner_type,
-                               ad.owner_user_id,
-                               av.assessment_json,
-                               av.prompt_version_id,
-                               pv.prompt_key,
-                               pv.version AS prompt_version,
-                               av.is_published,
-                               av.created_at_utc
-                           FROM assessment_versions av
-                           INNER JOIN assessment_definitions ad ON ad.assessment_id = av.assessment_id
-                           INNER JOIN prompt_versions pv ON pv.prompt_version_id = av.prompt_version_id
-                           WHERE av.assessment_version_id = $assessment_version_id;
-                           """;
-
         await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = sql;
+        command.CommandText = GetAssessmentVersionByIdSql;
         command.Parameters.AddWithValue("$assessment_version_id", assessmentVersionId);
 
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -277,29 +156,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(assessmentId);
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
 
-        const string sql = """
-                           SELECT
-                               av.assessment_version_id,
-                               av.assessment_id,
-                               av.version,
-                               ad.display_name,
-                               ad.owner_type,
-                               ad.owner_user_id,
-                               av.assessment_json,
-                               av.prompt_version_id,
-                               pv.prompt_key,
-                               pv.version AS prompt_version,
-                               av.is_published,
-                               av.created_at_utc
-                           FROM assessment_versions av
-                           INNER JOIN assessment_definitions ad ON ad.assessment_id = av.assessment_id
-                           INNER JOIN prompt_versions pv ON pv.prompt_version_id = av.prompt_version_id
-                           WHERE av.assessment_id = $assessment_id AND av.version = $version;
-                           """;
-
         await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = sql;
+        command.CommandText = GetAssessmentVersionByBusinessVersionSql;
         command.Parameters.AddWithValue("$assessment_id", assessmentId);
         command.Parameters.AddWithValue("$version", version);
 
@@ -427,16 +286,10 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
         DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        const string selectSql = """
-                                 SELECT prompt_version_id, checksum
-                                 FROM prompt_versions
-                                 WHERE prompt_key = $prompt_key AND version = $version;
-                                 """;
-
         await using (var selectCommand = connection.CreateCommand())
         {
             selectCommand.Transaction = transaction;
-            selectCommand.CommandText = selectSql;
+            selectCommand.CommandText = SelectPromptVersionSql;
             selectCommand.Parameters.AddWithValue("$prompt_key", promptKey);
             selectCommand.Parameters.AddWithValue("$version", promptVersion);
 
@@ -454,31 +307,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
             }
         }
 
-        const string insertSql = """
-                                 INSERT INTO prompt_versions (
-                                     prompt_key,
-                                     version,
-                                     content,
-                                     checksum,
-                                     checksum_algo,
-                                     is_system,
-                                     created_at_utc
-                                 )
-                                 VALUES (
-                                     $prompt_key,
-                                     $version,
-                                     $content,
-                                     $checksum,
-                                     'sha256',
-                                     $is_system,
-                                     $created_at_utc
-                                 );
-                                 SELECT last_insert_rowid();
-                                 """;
-
         await using var insertCommand = connection.CreateCommand();
         insertCommand.Transaction = transaction;
-        insertCommand.CommandText = insertSql;
+        insertCommand.CommandText = InsertPromptVersionSql;
         insertCommand.Parameters.AddWithValue("$prompt_key", promptKey);
         insertCommand.Parameters.AddWithValue("$version", promptVersion);
         insertCommand.Parameters.AddWithValue("$content", promptContent);
@@ -502,16 +333,10 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
         DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        const string selectSql = """
-                                 SELECT owner_type, owner_user_id
-                                 FROM assessment_definitions
-                                 WHERE assessment_id = $assessment_id;
-                                 """;
-
         await using (var selectCommand = connection.CreateCommand())
         {
             selectCommand.Transaction = transaction;
-            selectCommand.CommandText = selectSql;
+            selectCommand.CommandText = SelectAssessmentDefinitionOwnerSql;
             selectCommand.Parameters.AddWithValue("$assessment_id", assessmentId);
 
             await using var reader = await selectCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -525,15 +350,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
                     throw new InvalidOperationException(
                         $"assessment_id={assessmentId} 的所有者信息与现存数据不一致，不能跨所有者复用同一业务 ID。");
 
-                const string updateSql = """
-                                         UPDATE assessment_definitions
-                                         SET display_name = $display_name
-                                         WHERE assessment_id = $assessment_id;
-                                         """;
-
                 await using var updateCommand = connection.CreateCommand();
                 updateCommand.Transaction = transaction;
-                updateCommand.CommandText = updateSql;
+                updateCommand.CommandText = UpdateAssessmentDefinitionDisplayNameSql;
                 updateCommand.Parameters.AddWithValue("$display_name", displayName);
                 updateCommand.Parameters.AddWithValue("$assessment_id", assessmentId);
                 await updateCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -541,26 +360,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
             }
         }
 
-        const string insertSql = """
-                                 INSERT INTO assessment_definitions (
-                                     assessment_id,
-                                     owner_type,
-                                     owner_user_id,
-                                     display_name,
-                                     created_at_utc
-                                 )
-                                 VALUES (
-                                     $assessment_id,
-                                     $owner_type,
-                                     $owner_user_id,
-                                     $display_name,
-                                     $created_at_utc
-                                 );
-                                 """;
-
         await using var insertCommand = connection.CreateCommand();
         insertCommand.Transaction = transaction;
-        insertCommand.CommandText = insertSql;
+        insertCommand.CommandText = InsertAssessmentDefinitionSql;
         insertCommand.Parameters.AddWithValue("$assessment_id", assessmentId);
         insertCommand.Parameters.AddWithValue("$owner_type", ownerType);
         insertCommand.Parameters.AddWithValue("$owner_user_id", (object?)ownerUserId ?? DBNull.Value);
@@ -581,16 +383,10 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
         DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        const string selectSql = """
-                                 SELECT assessment_version_id, checksum
-                                 FROM assessment_versions
-                                 WHERE assessment_id = $assessment_id AND version = $version;
-                                 """;
-
         await using (var selectCommand = connection.CreateCommand())
         {
             selectCommand.Transaction = transaction;
-            selectCommand.CommandText = selectSql;
+            selectCommand.CommandText = SelectAssessmentVersionSql;
             selectCommand.Parameters.AddWithValue("$assessment_id", assessmentId);
             selectCommand.Parameters.AddWithValue("$version", assessmentVersion);
 
@@ -608,33 +404,9 @@ public sealed class SqliteAssessmentCatalog : IAssessmentCatalog
             }
         }
 
-        const string insertSql = """
-                                 INSERT INTO assessment_versions (
-                                     assessment_id,
-                                     version,
-                                     assessment_json,
-                                     prompt_version_id,
-                                     checksum,
-                                     checksum_algo,
-                                     is_published,
-                                     created_at_utc
-                                 )
-                                 VALUES (
-                                     $assessment_id,
-                                     $version,
-                                     $assessment_json,
-                                     $prompt_version_id,
-                                     $checksum,
-                                     'sha256',
-                                     $is_published,
-                                     $created_at_utc
-                                 );
-                                 SELECT last_insert_rowid();
-                                 """;
-
         await using var insertCommand = connection.CreateCommand();
         insertCommand.Transaction = transaction;
-        insertCommand.CommandText = insertSql;
+        insertCommand.CommandText = InsertAssessmentVersionSql;
         insertCommand.Parameters.AddWithValue("$assessment_id", assessmentId);
         insertCommand.Parameters.AddWithValue("$version", assessmentVersion);
         insertCommand.Parameters.AddWithValue("$assessment_json", assessmentJson);
