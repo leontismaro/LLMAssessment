@@ -1,4 +1,5 @@
 ﻿using Avalonia;
+using LLMAssessment.App.DependencyInjection;
 using ReactiveUI.Avalonia;
 using Application = LLMAssessment.App.Application;
 
@@ -10,6 +11,8 @@ internal sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        AppHost.Initialize();
+
         BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
     }

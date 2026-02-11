@@ -1,6 +1,7 @@
 ﻿using Android.Content.PM;
 using Avalonia;
 using Avalonia.Android;
+using LLMAssessment.App.DependencyInjection;
 using ReactiveUI.Avalonia;
 using Application = LLMAssessment.App.Application;
 
@@ -16,6 +17,8 @@ public class MainActivity : AvaloniaMainActivity<Application>
 {
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
+        AppHost.Initialize();
+
         return base.CustomizeAppBuilder(builder)
             .WithInterFont()
             .UseReactiveUI();
