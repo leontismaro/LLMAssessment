@@ -12,7 +12,7 @@ namespace LLMAssessment.Core.Models;
 /// <param name="Career">职业领域</param>
 /// <param name="Background">文化/成长背景</param>
 /// <param name="Focus">关注的领域 (位掩码)</param>
-/// <param name="CustomStory">用户提供的背景故事</param>
+/// <param name="CustomStory">用户自述的一段印象深刻的心理故事</param>
 public sealed record UserProfile(
     [property: JsonPropertyName("age")] int? Age,
     [property: JsonPropertyName("gender")] string? Gender,

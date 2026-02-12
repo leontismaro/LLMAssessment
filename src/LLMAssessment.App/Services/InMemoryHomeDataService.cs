@@ -1,4 +1,6 @@
 using LLMAssessment.App.ServiceContracts;
+using LLMAssessment.Core.Models;
+using LLMAssessment.Core.Models.Enums;
 
 namespace LLMAssessment.App.Services;
 
@@ -96,9 +98,14 @@ public sealed class InMemoryHomeDataService : IHomeDataService
     }
 
     /// <inheritdoc />
-    public SessionSummary CreateSessionFromTemplate(SystemTemplateEntry template)
+    public SessionSummary CreateSessionFromTemplate(
+        SystemTemplateEntry template,
+        AssessmentConfig config,
+        UserProfile profile)
     {
         ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(profile);
 
         lock (_syncRoot)
         {
@@ -107,7 +114,7 @@ public sealed class InMemoryHomeDataService : IHomeDataService
                 $"sess-{now:yyyyMMddHHmmss}",
                 template.TemplateId,
                 template.DisplayName,
-                template.DisplayName,
+                $"{template.DisplayName} · {config.QuestionCount}题",
                 now,
                 0);
 

@@ -18,6 +18,7 @@ public class MainViewModel : ViewModelBase
     public MainViewModel(IHomeDataService homeDataService)
     {
         _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
+        CreateWizard = new CreateSessionWizardViewModel(SubmitCreateSession);
 
         RecentSessions = [];
         SessionGroups = [];
@@ -26,7 +27,7 @@ public class MainViewModel : ViewModelBase
         SelectedSession = RecentSessions.FirstOrDefault();
 
         ToggleSidebarCommand = ReactiveCommand.Create(ToggleSidebar);
-        CreateSessionCommand = ReactiveCommand.Create<SystemTemplateEntry>(CreateSession);
+        OpenCreateWizardCommand = ReactiveCommand.Create<SystemTemplateEntry>(OpenCreateWizard);
         SelectSessionCommand = ReactiveCommand.Create<SessionSummary>(SelectSession);
     }
 
@@ -46,6 +47,11 @@ public class MainViewModel : ViewModelBase
     public ObservableCollection<SystemTemplateEntry> Templates { get; }
 
     /// <summary>
+    ///     创建会话向导状态。
+    /// </summary>
+    public CreateSessionWizardViewModel CreateWizard { get; }
+
+    /// <summary>
     ///     当前选中的会话。
     /// </summary>
     public SessionSummary? SelectedSession
@@ -62,8 +68,11 @@ public class MainViewModel : ViewModelBase
         get => _isSidebarOpen;
         set
         {
-            if (this.RaiseAndSetIfChanged(ref _isSidebarOpen, value))
-                this.RaisePropertyChanged(nameof(SidebarToggleText));
+            if (_isSidebarOpen == value)
+                return;
+
+            this.RaiseAndSetIfChanged(ref _isSidebarOpen, value);
+            this.RaisePropertyChanged(nameof(SidebarToggleText));
         }
     }
 
@@ -78,9 +87,9 @@ public class MainViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> ToggleSidebarCommand { get; }
 
     /// <summary>
-    ///     根据模板创建会话。
+    ///     打开创建会话向导。
     /// </summary>
-    public ReactiveCommand<SystemTemplateEntry, Unit> CreateSessionCommand { get; }
+    public ReactiveCommand<SystemTemplateEntry, Unit> OpenCreateWizardCommand { get; }
 
     /// <summary>
     ///     选中会话。
@@ -92,11 +101,20 @@ public class MainViewModel : ViewModelBase
         IsSidebarOpen = !IsSidebarOpen;
     }
 
-    private void CreateSession(SystemTemplateEntry template)
+    private void OpenCreateWizard(SystemTemplateEntry template)
     {
         ArgumentNullException.ThrowIfNull(template);
+        CreateWizard.Open(template);
+    }
 
-        var session = _homeDataService.CreateSessionFromTemplate(template);
+    private void SubmitCreateSession(CreateSessionDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        var session = _homeDataService.CreateSessionFromTemplate(
+            draft.Template,
+            draft.Config,
+            draft.Profile);
         RefreshSessionCollections();
         SelectedSession = session;
     }

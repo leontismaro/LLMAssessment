@@ -10,38 +10,221 @@
              x:Class="LLMAssessment.App.Views.Pages.HomePage"
              x:DataType="vm:MainViewModel"
              x:Name="HomePageRoot">
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="24" Spacing="16">
-            <TextBlock Text="开始新的评测"
-                       FontSize="28"
-                       FontWeight="SemiBold" />
+    <UserControl.Styles>
+        <Style Selector="Border.step-card">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#24FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+    </UserControl.Styles>
 
-            <TextBlock Text="选择系统模板后将创建新会话，创建后会同步出现在左侧会话列表。"
-                       FontSize="14"
-                       Opacity="0.75"
-                       TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24" Spacing="16">
+                <TextBlock Text="开始新的评测"
+                           FontSize="28"
+                           FontWeight="SemiBold" />
 
-            <ItemsControl ItemsSource="{Binding Templates}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="contracts:SystemTemplateEntry">
-                        <Button Margin="0,0,0,12"
-                                Padding="16"
-                                HorizontalContentAlignment="Stretch"
-                                Command="{Binding #HomePageRoot.ViewModel.CreateSessionCommand}"
-                                CommandParameter="{Binding .}">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="{Binding DisplayName}"
+                <TextBlock Text="请选择系统模板并进入创建向导，你可以先阅读声明，再填写参数和个人偏好。"
+                           FontSize="14"
+                           Opacity="0.75"
+                           TextWrapping="Wrap" />
+
+                <ItemsControl ItemsSource="{Binding Templates}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="contracts:SystemTemplateEntry">
+                            <Button Margin="0,0,0,12"
+                                    Padding="16"
+                                    HorizontalContentAlignment="Stretch"
+                                    Command="{Binding #HomePageRoot.ViewModel.OpenCreateWizardCommand}"
+                                    CommandParameter="{Binding .}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}"
+                                               FontSize="13"
+                                               Opacity="0.75"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Column="1"
+                Width="400"
+                Margin="0"
+                Padding="16"
+                Background="#0DFFFFFF"
+                BorderBrush="#22FFFFFF"
+                BorderThickness="1,0,0,0"
+                IsVisible="{Binding CreateWizard.IsOpen}">
+            <Grid x:DataType="vm:CreateSessionWizardViewModel"
+                  DataContext="{Binding CreateWizard}"
+                  RowDefinitions="Auto,*,Auto"
+                  RowSpacing="12">
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="8">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="创建测评会话"
+                                   FontSize="20"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding StepDisplayText}"
+                                   FontSize="12"
+                                   Opacity="0.7" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            VerticalAlignment="Top"
+                            Command="{Binding CloseCommand}"
+                            Content="关闭" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12">
+                        <Border Classes="step-card"
+                                IsVisible="{Binding IsStep0}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="开始前声明"
                                            FontSize="16"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Description}"
+                                <TextBlock Text="1. 测评题目与分析结论由大语言模型生成，可能存在误差，仅供参考。"
+                                           TextWrapping="Wrap"
                                            FontSize="13"
+                                           Opacity="0.85" />
+                                <TextBlock Text="2. 你输入的资料仅用于当前测评生成与结果优化，不会主动对外共享。"
+                                           TextWrapping="Wrap"
+                                           FontSize="13"
+                                           Opacity="0.85" />
+                                <TextBlock Text="3. 结果不构成医学、法律或就业决定依据，也不代表对个人的永久标签。"
+                                           TextWrapping="Wrap"
+                                           FontSize="13"
+                                           Opacity="0.85" />
+                                <CheckBox IsChecked="{Binding HasAcceptedDeclaration}"
+                                          Content="我已阅读并同意上述声明" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="step-card"
+                                IsVisible="{Binding IsStep1}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Step 1: 测评配置"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SelectedTemplateTitle, StringFormat=模板：{0}}"
+                                           FontSize="13"
+                                           Opacity="0.8" />
+
+                                <TextBlock Text="题量（30-500）" FontSize="13" />
+                                <Slider Minimum="{Binding MinimumQuestionCount}"
+                                        Maximum="{Binding MaximumQuestionCount}"
+                                        Value="{Binding SelectedQuestionCountSliderValue}" />
+                                <TextBlock Text="{Binding SelectedQuestionCount, StringFormat=当前题量：{0}}"
+                                           FontSize="12"
+                                           Opacity="0.75" />
+
+                                <TextBlock Text="生成题目的语言" FontSize="13" />
+                                <ComboBox ItemsSource="{Binding LanguageOptions}"
+                                          SelectedItem="{Binding SelectedLanguage}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WizardOption">
+                                            <TextBlock Text="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+
+                                <TextBlock Text="题目风格" FontSize="13" />
+                                <ComboBox ItemsSource="{Binding QuestionStyleOptions}"
+                                          SelectedItem="{Binding SelectedQuestionStyle}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WizardOption">
+                                            <TextBlock Text="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="step-card"
+                                IsVisible="{Binding IsStep2}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Step 2: 用户画像（可选）"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+
+                                <TextBlock Text="年龄（1-120，可留空）" FontSize="13" />
+                                <TextBox Text="{Binding AgeInput}"
+                                         Watermark="例如 27" />
+                                <TextBlock Text="{Binding AgeValidationMessage}"
+                                           IsVisible="{Binding ShowAgeValidationError}"
+                                           Foreground="#E57373"
+                                           FontSize="12" />
+
+                                <TextBlock Text="性别认同" FontSize="13" />
+                                <TextBox Text="{Binding Gender}" />
+
+                                <TextBlock Text="职业领域" FontSize="13" />
+                                <TextBox Text="{Binding Career}" />
+
+                                <TextBlock Text="成长/文化背景" FontSize="13" />
+                                <TextBox Text="{Binding Background}" />
+
+                                <TextBlock Text="关注方向（可多选）" FontSize="13" />
+                                <StackPanel Spacing="4">
+                                    <CheckBox IsChecked="{Binding FocusCareer}" Content="职场与事业" />
+                                    <CheckBox IsChecked="{Binding FocusRelationship}" Content="人际与关系" />
+                                    <CheckBox IsChecked="{Binding FocusGrowth}" Content="学习与成长" />
+                                </StackPanel>
+
+                                <TextBlock Text="印象深刻的心理故事（可选）" FontSize="13" />
+                                <TextBox Text="{Binding CustomStory}"
+                                         Watermark="例如：一次让我情绪波动很大的真实经历"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="80" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="step-card"
+                                IsVisible="{Binding IsStep3}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Step 3: 确认信息"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SelectedTemplateTitle, StringFormat=模板：{0}}" />
+                                <TextBlock Text="{Binding SelectedQuestionCount, StringFormat=题量：{0}}" />
+                                <TextBlock Text="{Binding SelectedLanguageLabel, StringFormat=题目语言：{0}}" />
+                                <TextBlock Text="{Binding SelectedQuestionStyleLabel, StringFormat=风格：{0}}" />
+                                <TextBlock Text="{Binding FocusDisplayText, StringFormat=关注：{0}}" />
+                                <TextBlock Text="确认后将创建新会话并出现在左侧会话列表。"
+                                           FontSize="12"
                                            Opacity="0.75"
                                            TextWrapping="Wrap" />
                             </StackPanel>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            Spacing="8">
+                    <Button Content="上一步"
+                            IsVisible="{Binding ShowPreviousButton}"
+                            Command="{Binding PreviousCommand}" />
+                    <Button Content="下一步"
+                            IsVisible="{Binding ShowNextButton}"
+                            Command="{Binding NextCommand}" />
+                    <Button Content="开始测评"
+                            IsVisible="{Binding ShowSubmitButton}"
+                            Command="{Binding SubmitCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>

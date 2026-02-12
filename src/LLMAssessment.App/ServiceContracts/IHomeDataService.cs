@@ -1,3 +1,6 @@
+using LLMAssessment.Core.Models;
+using LLMAssessment.Core.Models.Enums;
+
 namespace LLMAssessment.App.ServiceContracts;
 
 /// <summary>
@@ -23,5 +26,8 @@ public interface IHomeDataService
     /// <summary>
     ///     基于系统模板创建新会话。
     /// </summary>
-    SessionSummary CreateSessionFromTemplate(SystemTemplateEntry template);
+    SessionSummary CreateSessionFromTemplate(
+        SystemTemplateEntry template,
+        AssessmentConfig config,
+        UserProfile profile);
 }
