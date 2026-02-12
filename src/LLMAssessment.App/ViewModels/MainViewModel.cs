@@ -1,6 +1,89 @@
-﻿namespace LLMAssessment.App.ViewModels;
+﻿using System.Collections.ObjectModel;
+using System.Reactive;
+using LLMAssessment.App.ServiceContracts;
+using ReactiveUI;
 
+namespace LLMAssessment.App.ViewModels;
+
+/// <summary>
+///     主界面视图模型：管理侧栏会话与首页模板入口。
+/// </summary>
 public class MainViewModel : ViewModelBase
 {
-    public string Greeting { get; } = "Welcome to Avalonia!";
+    private readonly IHomeDataService _homeDataService;
+    private bool _isSidebarOpen = true;
+    private SessionSummary? _selectedSession;
+
+    public MainViewModel(IHomeDataService homeDataService)
+    {
+        _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
+
+        Sessions = new ObservableCollection<SessionSummary>(_homeDataService.GetAnsweredSessions());
+        Templates = new ObservableCollection<SystemTemplateEntry>(_homeDataService.GetSystemTemplates());
+        SelectedSession = Sessions.FirstOrDefault();
+
+        ToggleSidebarCommand = ReactiveCommand.Create(ToggleSidebar);
+        CreateSessionCommand = ReactiveCommand.Create<SystemTemplateEntry>(CreateSession);
+    }
+
+    /// <summary>
+    ///     左侧会话列表数据源。
+    /// </summary>
+    public ObservableCollection<SessionSummary> Sessions { get; }
+
+    /// <summary>
+    ///     右侧系统模板入口数据源。
+    /// </summary>
+    public ObservableCollection<SystemTemplateEntry> Templates { get; }
+
+    /// <summary>
+    ///     当前选中的会话。
+    /// </summary>
+    public SessionSummary? SelectedSession
+    {
+        get => _selectedSession;
+        set => this.RaiseAndSetIfChanged(ref _selectedSession, value);
+    }
+
+    /// <summary>
+    ///     侧栏是否展开。
+    /// </summary>
+    public bool IsSidebarOpen
+    {
+        get => _isSidebarOpen;
+        set
+        {
+            if (this.RaiseAndSetIfChanged(ref _isSidebarOpen, value))
+                this.RaisePropertyChanged(nameof(SidebarToggleText));
+        }
+    }
+
+    /// <summary>
+    ///     侧栏切换按钮文本。
+    /// </summary>
+    public string SidebarToggleText => IsSidebarOpen ? "收起" : "展开";
+
+    /// <summary>
+    ///     切换侧栏展开状态。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleSidebarCommand { get; }
+
+    /// <summary>
+    ///     根据模板创建会话。
+    /// </summary>
+    public ReactiveCommand<SystemTemplateEntry, Unit> CreateSessionCommand { get; }
+
+    private void ToggleSidebar()
+    {
+        IsSidebarOpen = !IsSidebarOpen;
+    }
+
+    private void CreateSession(SystemTemplateEntry template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        var session = _homeDataService.CreateSessionFromTemplate(template);
+        Sessions.Insert(0, session);
+        SelectedSession = session;
+    }
 }

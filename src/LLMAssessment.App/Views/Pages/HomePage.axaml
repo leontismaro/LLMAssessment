@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:LLMAssessment.App.ViewModels"
+             xmlns:contracts="using:LLMAssessment.App.ServiceContracts"
+             mc:Ignorable="d"
+             d:DesignWidth="800"
+             d:DesignHeight="450"
+             x:Class="LLMAssessment.App.Views.Pages.HomePage"
+             x:DataType="vm:MainViewModel"
+             x:Name="HomePageRoot">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24" Spacing="16">
+            <TextBlock Text="开始新的评测"
+                       FontSize="28"
+                       FontWeight="SemiBold" />
+
+            <TextBlock Text="选择系统模板后将创建新会话，创建后会同步出现在左侧会话列表。"
+                       FontSize="14"
+                       Opacity="0.75"
+                       TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding Templates}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="contracts:SystemTemplateEntry">
+                        <Button Margin="0,0,0,12"
+                                Padding="16"
+                                HorizontalContentAlignment="Stretch"
+                                Command="{Binding #HomePageRoot.ViewModel.CreateSessionCommand}"
+                                CommandParameter="{Binding .}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding DisplayName}"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}"
+                                           FontSize="13"
+                                           Opacity="0.75"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

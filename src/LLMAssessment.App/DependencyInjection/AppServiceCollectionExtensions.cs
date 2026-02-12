@@ -1,5 +1,8 @@
 using LLMAssessment.App.ViewModels;
 using LLMAssessment.App.Views;
+using LLMAssessment.App.Views.Pages;
+using LLMAssessment.App.ServiceContracts;
+using LLMAssessment.App.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LLMAssessment.App.DependencyInjection;
@@ -16,8 +19,10 @@ public static class AppServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddTransient<MainViewModel>();
+        services.AddSingleton<IHomeDataService, InMemoryHomeDataService>();
+        services.AddSingleton<MainViewModel>();
         services.AddTransient<MainView>();
+        services.AddTransient<HomePage>();
         services.AddTransient<MainWindow>();
 
         return services;
