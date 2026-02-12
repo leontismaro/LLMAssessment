@@ -10,6 +10,7 @@ namespace LLMAssessment.App.ViewModels;
 /// </summary>
 public class MainViewModel : ViewModelBase
 {
+    private const int RecentSessionLimit = 4;
     private readonly IHomeDataService _homeDataService;
     private bool _isSidebarOpen = true;
     private SessionSummary? _selectedSession;
@@ -18,18 +19,26 @@ public class MainViewModel : ViewModelBase
     {
         _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
 
-        Sessions = new ObservableCollection<SessionSummary>(_homeDataService.GetAnsweredSessions());
+        RecentSessions = [];
+        SessionGroups = [];
         Templates = new ObservableCollection<SystemTemplateEntry>(_homeDataService.GetSystemTemplates());
-        SelectedSession = Sessions.FirstOrDefault();
+        RefreshSessionCollections();
+        SelectedSession = RecentSessions.FirstOrDefault();
 
         ToggleSidebarCommand = ReactiveCommand.Create(ToggleSidebar);
         CreateSessionCommand = ReactiveCommand.Create<SystemTemplateEntry>(CreateSession);
+        SelectSessionCommand = ReactiveCommand.Create<SessionSummary>(SelectSession);
     }
 
     /// <summary>
-    ///     左侧会话列表数据源。
+    ///     左侧最近会话列表数据源。
     /// </summary>
-    public ObservableCollection<SessionSummary> Sessions { get; }
+    public ObservableCollection<SessionSummary> RecentSessions { get; }
+
+    /// <summary>
+    ///     左侧按模板分组后的会话列表数据源。
+    /// </summary>
+    public ObservableCollection<TemplateSessionGroup> SessionGroups { get; }
 
     /// <summary>
     ///     右侧系统模板入口数据源。
@@ -73,6 +82,11 @@ public class MainViewModel : ViewModelBase
     /// </summary>
     public ReactiveCommand<SystemTemplateEntry, Unit> CreateSessionCommand { get; }
 
+    /// <summary>
+    ///     选中会话。
+    /// </summary>
+    public ReactiveCommand<SessionSummary, Unit> SelectSessionCommand { get; }
+
     private void ToggleSidebar()
     {
         IsSidebarOpen = !IsSidebarOpen;
@@ -83,7 +97,26 @@ public class MainViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(template);
 
         var session = _homeDataService.CreateSessionFromTemplate(template);
-        Sessions.Insert(0, session);
+        RefreshSessionCollections();
         SelectedSession = session;
+    }
+
+    private void SelectSession(SessionSummary session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        SelectedSession = session;
+    }
+
+    private void RefreshSessionCollections()
+    {
+        ReplaceWith(RecentSessions, _homeDataService.GetRecentSessions(RecentSessionLimit));
+        ReplaceWith(SessionGroups, _homeDataService.GetSessionGroups());
+    }
+
+    private static void ReplaceWith<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
+    {
+        target.Clear();
+        foreach (var item in source)
+            target.Add(item);
     }
 }

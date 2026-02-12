@@ -5,7 +5,10 @@ namespace LLMAssessment.App.ServiceContracts;
 /// </summary>
 public sealed record SessionSummary(
     string SessionId,
+    string TemplateId,
+    string TemplateName,
     string Title,
     DateTimeOffset LastActiveAtUtc,
-    int AnsweredCount
+    int AnsweredCount,
+    bool IsArchived = false
 );

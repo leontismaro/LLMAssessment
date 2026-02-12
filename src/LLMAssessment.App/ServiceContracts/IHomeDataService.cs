@@ -6,9 +6,14 @@ namespace LLMAssessment.App.ServiceContracts;
 public interface IHomeDataService
 {
     /// <summary>
-    ///     获取已答过题的会话摘要列表（按最近活跃时间降序）。
+    ///     获取最近会话（按最近活跃时间降序）。
     /// </summary>
-    IReadOnlyList<SessionSummary> GetAnsweredSessions();
+    IReadOnlyList<SessionSummary> GetRecentSessions(int take);
+
+    /// <summary>
+    ///     获取按模板聚合后的会话分组。
+    /// </summary>
+    IReadOnlyList<TemplateSessionGroup> GetSessionGroups();
 
     /// <summary>
     ///     获取可用于创建会话的系统模板入口。

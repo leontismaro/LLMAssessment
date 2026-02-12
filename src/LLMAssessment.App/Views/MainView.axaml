@@ -7,7 +7,85 @@
              xmlns:contracts="using:LLMAssessment.App.ServiceContracts"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="LLMAssessment.App.Views.MainView"
-             x:DataType="vm:MainViewModel">
+             x:DataType="vm:MainViewModel"
+             x:Name="MainViewRoot">
+    <UserControl.Resources>
+        <DataTemplate x:Key="RecentSessionItemTemplate" x:DataType="contracts:SessionSummary">
+            <Button Classes="session-item"
+                    Command="{Binding #MainViewRoot.DataContext.SelectSessionCommand}"
+                    CommandParameter="{Binding .}">
+                <Grid RowDefinitions="Auto,Auto"
+                      ColumnDefinitions="*,Auto"
+                      RowSpacing="3">
+                    <TextBlock Grid.ColumnSpan="2"
+                               Text="{Binding Title}"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="1"
+                               Text="{Binding TemplateName}"
+                               FontSize="11"
+                               Opacity="0.75"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="1"
+                               Grid.Column="1"
+                               Text="{Binding AnsweredCount, StringFormat=已答 {0} 题}"
+                               FontSize="11"
+                               Opacity="0.75" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GroupedSessionItemTemplate" x:DataType="contracts:SessionSummary">
+            <Button Classes="session-item"
+                    Command="{Binding #MainViewRoot.DataContext.SelectSessionCommand}"
+                    CommandParameter="{Binding .}">
+                <Grid RowDefinitions="Auto,Auto"
+                      ColumnDefinitions="*,Auto"
+                      RowSpacing="3">
+                    <TextBlock Grid.ColumnSpan="2"
+                               Text="{Binding Title}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="1"
+                               Text="{Binding SessionId}"
+                               FontSize="11"
+                               Opacity="0.7"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="1"
+                               Grid.Column="1"
+                               Text="{Binding AnsweredCount, StringFormat={}{0}题}"
+                               FontSize="11"
+                               Opacity="0.7" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.sidebar-section-title">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.82" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+        </Style>
+
+        <Style Selector="Button.session-item">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="10" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="MinHeight" Value="56" />
+        </Style>
+
+        <Style Selector="Expander.session-group">
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
     <SplitView IsPaneOpen="{Binding IsSidebarOpen}"
                DisplayMode="CompactInline"
                OpenPaneLength="300"
@@ -21,32 +99,49 @@
                         Command="{Binding ToggleSidebarCommand}"
                         Content="{Binding SidebarToggleText}" />
 
-                <ListBox Grid.Row="1"
-                         ItemsSource="{Binding Sessions}"
-                         SelectedItem="{Binding SelectedSession}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="contracts:SessionSummary">
-                            <Border Margin="0,0,0,8"
-                                    Padding="10"
-                                    CornerRadius="8"
-                                    Background="#1FFFFFFF">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{Binding Title}"
-                                               FontSize="14"
-                                               FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding SessionId}"
-                                               FontSize="11"
-                                               Opacity="0.7"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding AnsweredCount, StringFormat=已作答 {0} 题}"
-                                               FontSize="12"
-                                               Opacity="0.8" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="sidebar-section-title" Text="最近会话" Margin="0" />
+                        <ItemsControl ItemsSource="{Binding RecentSessions}"
+                                      HorizontalAlignment="Stretch"
+                                      ItemTemplate="{StaticResource RecentSessionItemTemplate}" />
+
+                        <TextBlock Classes="sidebar-section-title" Text="按模板整理" />
+                        <ItemsControl ItemsSource="{Binding SessionGroups}" HorizontalAlignment="Stretch">
+                            <ItemsControl.Styles>
+                                <Style Selector="ContentPresenter">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                </Style>
+                            </ItemsControl.Styles>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="contracts:TemplateSessionGroup">
+                                    <Expander Classes="session-group" IsExpanded="True">
+                                        <Expander.Header>
+                                            <Grid ColumnDefinitions="*,Auto"
+                                                  ColumnSpacing="8"
+                                                  HorizontalAlignment="Stretch">
+                                                <TextBlock Text="{Binding TemplateName}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <Border Grid.Column="1"
+                                                        Background="#25FFFFFF"
+                                                        CornerRadius="10"
+                                                        Padding="6,1">
+                                                    <TextBlock Text="{Binding SessionCount}"
+                                                               FontSize="11"
+                                                               Opacity="0.85" />
+                                                </Border>
+                                            </Grid>
+                                        </Expander.Header>
+                                        <ItemsControl ItemsSource="{Binding Sessions}"
+                                                      ItemTemplate="{StaticResource GroupedSessionItemTemplate}" />
+                                    </Expander>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </SplitView.Pane>
 

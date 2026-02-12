@@ -22,19 +22,66 @@ public sealed class InMemoryHomeDataService : IHomeDataService
 
         _sessions =
         [
-            new SessionSummary("sess-20260208101500", "MBTI 职业倾向", DateTimeOffset.UtcNow.AddMinutes(-22), 24),
-            new SessionSummary("sess-20260207183000", "大五人格", DateTimeOffset.UtcNow.AddHours(-6), 16),
-            new SessionSummary("sess-20260206102000", "职业画像", DateTimeOffset.UtcNow.AddDays(-1), 30)
+            new SessionSummary(
+                "sess-20260208101500",
+                "MBTI_V1",
+                "MBTI 职业倾向",
+                "MBTI 职业倾向",
+                DateTimeOffset.UtcNow.AddMinutes(-22),
+                24),
+            new SessionSummary(
+                "sess-20260208112000",
+                "MBTI_V1",
+                "MBTI 职业倾向",
+                "MBTI 复测",
+                DateTimeOffset.UtcNow.AddMinutes(-12),
+                11),
+            new SessionSummary(
+                "sess-20260207183000",
+                "BigFive_V1",
+                "大五人格",
+                "大五人格",
+                DateTimeOffset.UtcNow.AddHours(-6),
+                16),
+            new SessionSummary(
+                "sess-20260206102000",
+                "Career_V1",
+                "职业画像",
+                "职业画像",
+                DateTimeOffset.UtcNow.AddDays(-1),
+                30)
         ];
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<SessionSummary> GetAnsweredSessions()
+    public IReadOnlyList<SessionSummary> GetRecentSessions(int take)
+    {
+        if (take <= 0)
+            return Array.Empty<SessionSummary>();
+
+        lock (_syncRoot)
+        {
+            return _sessions
+                .Where(session => !session.IsArchived)
+                .OrderByDescending(session => session.LastActiveAtUtc)
+                .Take(take)
+                .ToArray();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TemplateSessionGroup> GetSessionGroups()
     {
         lock (_syncRoot)
         {
             return _sessions
-                .OrderByDescending(session => session.LastActiveAtUtc)
+                .Where(session => !session.IsArchived)
+                .GroupBy(session => new { session.TemplateId, session.TemplateName })
+                .Select(group => new TemplateSessionGroup(
+                    group.Key.TemplateId,
+                    group.Key.TemplateName,
+                    group.OrderByDescending(session => session.LastActiveAtUtc).ToArray()))
+                .OrderByDescending(group => group.Sessions[0].LastActiveAtUtc)
                 .ToArray();
         }
     }
@@ -58,6 +105,8 @@ public sealed class InMemoryHomeDataService : IHomeDataService
             var now = DateTimeOffset.UtcNow;
             var session = new SessionSummary(
                 $"sess-{now:yyyyMMddHHmmss}",
+                template.TemplateId,
+                template.DisplayName,
                 template.DisplayName,
                 now,
                 0);
