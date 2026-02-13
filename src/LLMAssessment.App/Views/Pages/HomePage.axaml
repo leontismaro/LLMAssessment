@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:LLMAssessment.App.ViewModels"
              xmlns:contracts="using:LLMAssessment.App.ServiceContracts"
+             xmlns:pages="using:LLMAssessment.App.Views.Pages"
              mc:Ignorable="d"
              d:DesignWidth="800"
              d:DesignHeight="450"
@@ -18,43 +19,205 @@
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="14" />
         </Style>
+
+        <Style Selector="Button.template-card">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="MinHeight" Value="148" />
+        </Style>
+
+        <Style Selector="Button.nav-entry">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+
+        <Style Selector="Border.user-template-item">
+            <Setter Property="Background" Value="#12FFFFFF" />
+            <Setter Property="BorderBrush" Value="#22FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="*,Auto">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24" Spacing="16">
-                <TextBlock Text="开始新的评测"
-                           FontSize="28"
-                           FontWeight="SemiBold" />
+        <Border Grid.Column="0">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="24" Spacing="16">
+                    <StackPanel IsVisible="{Binding IsTemplateHubMode}" Spacing="16">
+                        <TextBlock Text="开始新的评测"
+                                   FontSize="28"
+                                   FontWeight="SemiBold" />
 
-                <TextBlock Text="请选择系统模板并进入创建向导，你可以先阅读声明，再填写参数和个人偏好。"
-                           FontSize="14"
-                           Opacity="0.75"
-                           TextWrapping="Wrap" />
+                        <TextBlock Text="从系统模板快速创建测评，或进入模板管理区查看我的模板与新建模板。"
+                                   FontSize="14"
+                                   Opacity="0.75"
+                                   TextWrapping="Wrap" />
 
-                <ItemsControl ItemsSource="{Binding Templates}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="contracts:SystemTemplateEntry">
-                            <Button Margin="0,0,0,12"
-                                    Padding="16"
-                                    HorizontalContentAlignment="Stretch"
-                                    Command="{Binding #HomePageRoot.ViewModel.OpenCreateWizardCommand}"
-                                    CommandParameter="{Binding .}">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{Binding DisplayName}"
-                                               FontSize="16"
-                                               FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Description}"
-                                               FontSize="13"
-                                               Opacity="0.75"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding Templates}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel ItemWidth="280" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="contracts:SystemTemplateEntry">
+                                    <Button Classes="template-card"
+                                            Command="{Binding #HomePageRoot.ViewModel.OpenCreateWizardCommand}"
+                                            CommandParameter="{Binding .}">
+                                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       FontSize="16"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Grid.Row="1"
+                                                       Text="{Binding Description}"
+                                                       FontSize="13"
+                                                       Opacity="0.78"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Grid.Row="2"
+                                                       Text="创建测评"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Opacity="0.88" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Classes="step-card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="模板管理"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+                                <Button Classes="nav-entry"
+                                        Content="创建新模板"
+                                        Command="{Binding OpenCreateTemplateWizardCommand}" />
+                                <Button Classes="nav-entry"
+                                        Content="我的模板"
+                                        Command="{Binding OpenMyTemplatesCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsTemplateIntroMode}" Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto"
+                              ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="模板项目介绍"
+                                           FontSize="26"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="你已选择一个模板，右侧向导可继续填写参数并创建会话。"
+                                           FontSize="13"
+                                           Opacity="0.72"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="返回模板中心"
+                                    Command="{Binding OpenTemplateHubCommand}" />
+                        </Grid>
+
+                        <Border Classes="step-card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="{Binding ActiveTemplateTitle}"
+                                           FontSize="20"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ActiveTemplateDescription}"
+                                           FontSize="14"
+                                           Opacity="0.8"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="建议先在右侧向导确认题量、语言与用户画像，再开始测评。"
+                                           FontSize="12"
+                                           Opacity="0.7"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="8">
+                            <Button Content="创建此测评"
+                                    Command="{Binding CreateFromActiveTemplateCommand}" />
+                            <Button Content="我的模板"
+                                    Command="{Binding OpenMyTemplatesCommand}" />
+                            <Button Content="创建新模板"
+                                    Command="{Binding OpenCreateTemplateWizardCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsMyTemplatesMode}" Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto"
+                              ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="我的模板"
+                                           FontSize="26"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="这里展示你创建过的模板列表。"
+                                           FontSize="13"
+                                           Opacity="0.72" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="返回模板中心"
+                                    Command="{Binding OpenTemplateHubCommand}" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding UserTemplates}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="contracts:UserTemplateEntry">
+                                    <Border Classes="user-template-item">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Description}"
+                                                       FontSize="13"
+                                                       Opacity="0.8"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding LastUpdatedAtUtc, StringFormat=更新于 {0:yyyy-MM-dd HH:mm}}"
+                                                       FontSize="12"
+                                                       Opacity="0.65" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Button Content="创建新模板"
+                                HorizontalAlignment="Left"
+                                Command="{Binding OpenCreateTemplateWizardCommand}" />
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsCreateTemplateWizardMode}" Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto"
+                              ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="创建模板引导"
+                                           FontSize="26"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="填写模板定义后会写入模板目录（SQLite）。"
+                                           FontSize="13"
+                                           Opacity="0.72" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="返回模板中心"
+                                    Command="{Binding OpenTemplateHubCommand}" />
+                        </Grid>
+
+                        <pages:CreateTemplatePage DataContext="{Binding CreateTemplateWizard}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
 
         <Border Grid.Column="1"
                 Width="400"
@@ -64,6 +227,7 @@
                 BorderBrush="#22FFFFFF"
                 BorderThickness="1,0,0,0"
                 IsVisible="{Binding CreateWizard.IsOpen}">
+            
             <Grid x:DataType="vm:CreateSessionWizardViewModel"
                   DataContext="{Binding CreateWizard}"
                   RowDefinitions="Auto,*,Auto"

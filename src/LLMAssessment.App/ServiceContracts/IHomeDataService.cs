@@ -24,6 +24,16 @@ public interface IHomeDataService
     IReadOnlyList<SystemTemplateEntry> GetSystemTemplates();
 
     /// <summary>
+    ///     获取当前用户创建的模板列表。
+    /// </summary>
+    IReadOnlyList<UserTemplateEntry> GetUserTemplates();
+
+    /// <summary>
+    ///     新增或更新一个用户模板条目。
+    /// </summary>
+    void UpsertUserTemplate(UserTemplateEntry template);
+
+    /// <summary>
     ///     基于系统模板创建新会话。
     /// </summary>
     SessionSummary CreateSessionFromTemplate(

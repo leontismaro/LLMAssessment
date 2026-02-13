@@ -421,6 +421,14 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
         CurrentStep = 0;
     }
 
+    /// <summary>
+    ///     关闭向导面板。
+    /// </summary>
+    public void Dismiss()
+    {
+        Close();
+    }
+
     private static bool CanMoveToNextStep(
         bool isOpen,
         int currentStep,

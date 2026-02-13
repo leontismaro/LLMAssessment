@@ -20,9 +20,11 @@ public static class AppServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IHomeDataService, InMemoryHomeDataService>();
+        services.AddSingleton<ITemplateAuthoringService, TemplateAuthoringService>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainView>();
         services.AddTransient<HomePage>();
+        services.AddTransient<CreateTemplatePage>();
         services.AddTransient<MainWindow>();
 
         return services;

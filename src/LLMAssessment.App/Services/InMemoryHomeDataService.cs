@@ -12,6 +12,7 @@ public sealed class InMemoryHomeDataService : IHomeDataService
     private readonly object _syncRoot = new();
     private readonly List<SessionSummary> _sessions;
     private readonly List<SystemTemplateEntry> _templates;
+    private readonly List<UserTemplateEntry> _userTemplates;
 
     public InMemoryHomeDataService()
     {
@@ -20,6 +21,25 @@ public sealed class InMemoryHomeDataService : IHomeDataService
             new SystemTemplateEntry("MBTI_V1", "MBTI 职业倾向", "基于 MBTI 维度生成多轮题目，输出类型倾向。"),
             new SystemTemplateEntry("BigFive_V1", "大五人格", "从开放性、尽责性、外向性、宜人性、情绪稳定性进行评估。"),
             new SystemTemplateEntry("Career_V1", "职业画像", "聚焦职业动机、风格偏好与发展建议。")
+        ];
+
+        _userTemplates =
+        [
+            new UserTemplateEntry(
+                "USR_MBTI_TECH_V1",
+                "技术团队沟通风格",
+                "聚焦团队沟通冲突、反馈偏好与协作节奏的自定义测评。",
+                DateTimeOffset.UtcNow.AddDays(-2)),
+            new UserTemplateEntry(
+                "USR_CAREER_SWITCH_V1",
+                "转岗决策画像",
+                "围绕风险承受度、成长预期与工作价值观的转岗评估模板。",
+                DateTimeOffset.UtcNow.AddDays(-6)),
+            new UserTemplateEntry(
+                "USR_RELATION_REFLECT_V1",
+                "关系反思问卷",
+                "用于复盘亲密关系沟通模式与情绪触发点的模板。",
+                DateTimeOffset.UtcNow.AddDays(-13))
         ];
 
         _sessions =
@@ -94,6 +114,34 @@ public sealed class InMemoryHomeDataService : IHomeDataService
         lock (_syncRoot)
         {
             return _templates.ToArray();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<UserTemplateEntry> GetUserTemplates()
+    {
+        lock (_syncRoot)
+        {
+            return _userTemplates
+                .OrderByDescending(template => template.LastUpdatedAtUtc)
+                .ToArray();
+        }
+    }
+
+    /// <inheritdoc />
+    public void UpsertUserTemplate(UserTemplateEntry template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        lock (_syncRoot)
+        {
+            var index = _userTemplates.FindIndex(
+                existing => string.Equals(existing.TemplateId, template.TemplateId, StringComparison.OrdinalIgnoreCase));
+
+            if (index >= 0)
+                _userTemplates[index] = template;
+            else
+                _userTemplates.Insert(0, template);
         }
     }
 

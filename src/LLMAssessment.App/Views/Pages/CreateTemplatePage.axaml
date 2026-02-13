@@ -1,0 +1,258 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:LLMAssessment.App.ViewModels"
+             mc:Ignorable="d"
+             d:DesignWidth="800"
+             d:DesignHeight="450"
+             x:Class="LLMAssessment.App.Views.Pages.CreateTemplatePage"
+             x:DataType="vm:CreateTemplateWizardViewModel"
+             x:Name="CreateTemplateRoot">
+    <UserControl.Styles>
+        <Style Selector="Border.panel-card">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#24FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+
+        <Style Selector="TextBlock.form-label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Opacity" Value="0.9" />
+        </Style>
+
+        <Style Selector="TextBlock.form-hint">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="创建模板向导"
+                       FontSize="20"
+                       FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding StepDisplayText}"
+                       VerticalAlignment="Center"
+                       Opacity="0.7" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12">
+                <Border Background="#22D96A6A"
+                        CornerRadius="8"
+                        Padding="10"
+                        IsVisible="{Binding ShowErrorMessage}">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+                </Border>
+
+                <Border Background="#22A5D6A7"
+                        CornerRadius="8"
+                        Padding="10"
+                        IsVisible="{Binding ShowSuccessMessage}">
+                    <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" />
+                </Border>
+
+                <StackPanel IsVisible="{Binding IsStep1}" Spacing="12">
+                    <Border Classes="panel-card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Step 1: 基础信息"
+                                       FontSize="16"
+                                       FontWeight="SemiBold" />
+
+                            <TextBlock Classes="form-label" Text="模板名称" />
+                            <TextBox Text="{Binding DisplayName}" Watermark="例如：技术团队沟通风格" />
+
+                            <TextBlock Classes="form-label" Text="模板目标（映射 Assessment.Description）" />
+                            <TextBox Text="{Binding TargetDescription}"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     MinHeight="72"
+                                     Watermark="描述该模板用于评估什么与适用场景" />
+
+                            <TextBlock Classes="form-label" Text="作答指导（映射 Assessment.Instructions）" />
+                            <TextBox Text="{Binding Instructions}"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     MinHeight="72"
+                                     Watermark="给答题者的作答说明" />
+
+                            <CheckBox IsChecked="{Binding IsPublished}" Content="创建后立即发布" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding IsStep2}" Spacing="12">
+                    <Border Classes="panel-card">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="Step 2: 结构定义（极点 + 维度规则）"
+                                           FontSize="16"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding StructureSummary}"
+                                           VerticalAlignment="Center"
+                                           Opacity="0.7" />
+                            </Grid>
+
+                            <TextBlock Classes="form-label" Text="极点定义" />
+                            <Grid ColumnDefinitions="120,160,*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="极点ID" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="名称" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="2" Text="描述" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="3" Text="操作" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding PoleRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EditablePoleItem">
+                                        <Grid ColumnDefinitions="120,160,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                                            <TextBox Text="{Binding Id}" Watermark="如 E" />
+                                            <TextBox Grid.Column="1" Text="{Binding Name}" Watermark="如 外向" />
+                                            <TextBox Grid.Column="2" Text="{Binding Description}" Watermark="可选" />
+                                            <Button Grid.Column="3"
+                                                    Content="删除"
+                                                    Command="{Binding #CreateTemplateRoot.DataContext.RemovePoleCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Button Content="新增极点"
+                                    HorizontalAlignment="Left"
+                                    Command="{Binding AddPoleCommand}"
+                                    IsEnabled="{Binding CanEdit}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="panel-card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="form-label" Text="维度规则" />
+                            <TextBlock Classes="form-hint"
+                                       Text="维度码用于标识一个评分维度（如 EI、ANX），建议使用 2-8 位字母/数字组合。" />
+                            <Grid ColumnDefinitions="110,160,100,160,Auto" ColumnSpacing="8">
+                                <TextBlock Text="维度码" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="正极" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="2" Text="单极累计" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="3" Text="负极（可空）" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="4" Text="操作" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding RuleRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EditableRuleItem">
+                                        <Grid ColumnDefinitions="110,160,100,160,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                                            <TextBox Text="{Binding Dimension}" Watermark="如 EI" />
+                                            <ComboBox Grid.Column="1"
+                                                      ItemsSource="{Binding #CreateTemplateRoot.DataContext.PoleIdOptions}"
+                                                      SelectedItem="{Binding PositivePoleId}" />
+                                            <CheckBox Grid.Column="2"
+                                                      IsChecked="{Binding IsSinglePole}"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Center" />
+                                            <ComboBox Grid.Column="3"
+                                                      ItemsSource="{Binding #CreateTemplateRoot.DataContext.PoleIdOptions}"
+                                                      SelectedItem="{Binding NegativePoleId}"
+                                                      IsEnabled="{Binding UsesNegativePole}" />
+                                            <Button Grid.Column="4"
+                                                    Content="删除"
+                                                    Command="{Binding #CreateTemplateRoot.DataContext.RemoveRuleCommand}"
+                                                    CommandParameter="{Binding .}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Button Content="新增规则"
+                                    HorizontalAlignment="Left"
+                                    Command="{Binding AddRuleCommand}"
+                                    IsEnabled="{Binding CanEdit}" />
+
+                            <TextBlock Classes="form-hint" Text="{Binding SinglePoleRuleHint}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding IsStep3}" Spacing="12">
+                    <Border Classes="panel-card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Step 3: Prompt 正文"
+                                       FontSize="16"
+                                       FontWeight="SemiBold" />
+
+                            <TextBlock Classes="form-hint"
+                                       Text="此处只填写 Prompt 正文；PromptKey 与 PromptVersion 将自动生成。" />
+
+                            <TextBox Text="{Binding PromptContent}"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     MinHeight="200"
+                                     Watermark="输入该模板对应的系统提示词" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding IsStep4}" Spacing="12">
+                    <Border Classes="panel-card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Step 4: 确认提交"
+                                       FontSize="16"
+                                       FontWeight="SemiBold" />
+
+                            <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                                <TextBlock Text="模板名称" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" />
+
+                                <TextBlock Grid.Row="1" Text="模板目标(desc)" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TargetDescription}" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="2" Text="自动 AssessmentId" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding GeneratedAssessmentId}" />
+
+                                <TextBlock Grid.Row="3" Text="自动 Version" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding GeneratedVersion}" />
+
+                                <TextBlock Grid.Row="4" Text="自动 PromptKey" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding GeneratedPromptKey}" />
+
+                                <TextBlock Grid.Row="5" Text="自动 PromptVersion" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding GeneratedPromptVersion}" />
+                            </Grid>
+
+                            <TextBlock Classes="form-hint" Text="{Binding StructureSummary}" />
+                            <TextBlock Classes="form-hint"
+                                       Text="题量不在模板中定义，题量由创建测评会话时的题量滑动条决定。" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Content="重置"
+                    Command="{Binding ResetCommand}"
+                    IsEnabled="{Binding CanEdit}" />
+            <Button Content="上一步"
+                    IsVisible="{Binding ShowPreviousButton}"
+                    Command="{Binding PreviousCommand}"
+                    IsEnabled="{Binding CanEdit}" />
+            <Button Content="下一步"
+                    IsVisible="{Binding ShowNextButton}"
+                    Command="{Binding NextCommand}"
+                    IsEnabled="{Binding CanEdit}" />
+            <Button Content="提交模板"
+                    IsVisible="{Binding ShowSubmitButton}"
+                    Command="{Binding SubmitCommand}"
+                    IsEnabled="{Binding CanEdit}" />
+        </StackPanel>
+    </Grid>
+</UserControl>
