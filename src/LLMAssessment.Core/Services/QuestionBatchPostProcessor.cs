@@ -11,7 +11,7 @@ internal sealed class QuestionBatchPostProcessor
     private readonly QuestionIdAssigner _idAssigner;
     private readonly QuestionBatchValidator _validator;
 
-    public QuestionBatchPostProcessor(string sessionId, Assessment assessment)
+    public QuestionBatchPostProcessor(string sessionId, AssessmentDefinition assessment)
     {
         _idAssigner = new QuestionIdAssigner(sessionId);
         _validator = new QuestionBatchValidator(assessment);

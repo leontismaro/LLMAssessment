@@ -8,7 +8,7 @@
   "isPublished": true,
   "assessment": {
     "id": "MBTI_V1",
-    "ver": "1.1",
+    "ver": "1.0.0",
     "title": "MBTI",
     "desc": "MBTI 系统默认模板",
     "instr": "请根据直觉作答。",

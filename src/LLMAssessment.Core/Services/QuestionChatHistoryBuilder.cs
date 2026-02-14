@@ -243,8 +243,8 @@ public sealed class QuestionChatHistoryBuilder : IQuestionChatHistoryBuilder
 
     private sealed record InjectedContextSnapshot(
         [property: JsonPropertyName("assessment")]
-        // 直接复用领域模型的 Assessment/Config：避免重复定义 schema，同时保留其 JsonPropertyName 映射。
-        Assessment Assessment,
+        // 直接复用领域模型的 AssessmentDefinition/Config：避免重复定义 schema，同时保留其 JsonPropertyName 映射。
+        AssessmentDefinition AssessmentDefinition,
         [property: JsonPropertyName("config")] AssessmentConfig Config,
         [property: JsonPropertyName("profile")]
         InjectedUserProfile Profile,

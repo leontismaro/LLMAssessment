@@ -14,7 +14,7 @@ namespace LLMAssessment.Core.Models.Dto;
 /// <param name="AssessmentVersionId">关联的模板版本主键（可空，用于向后兼容）</param>
 public sealed record SessionPlan(
     string SessionId,
-    Assessment TemplateId,
+    AssessmentDefinition TemplateId,
     AssessmentConfig Config,
     UserProfile Profile,
     DateTime CreatedAtUtc,

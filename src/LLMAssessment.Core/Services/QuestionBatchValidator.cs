@@ -9,7 +9,7 @@ internal sealed class QuestionBatchValidator
 {
     private readonly HashSet<string>? _allowedScoreKeys;
 
-    public QuestionBatchValidator(Assessment assessment)
+    public QuestionBatchValidator(AssessmentDefinition assessment)
     {
         ArgumentNullException.ThrowIfNull(assessment);
 

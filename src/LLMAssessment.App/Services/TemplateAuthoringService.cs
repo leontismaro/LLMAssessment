@@ -38,7 +38,7 @@ public sealed class TemplateAuthoringService : ITemplateAuthoringService
         var promptKey = ResolvePromptKey(assessmentId);
         var promptVersion = DefaultVersion;
 
-        var assessment = new Assessment(
+        var assessment = new AssessmentDefinition(
             assessmentId,
             DefaultVersion,
             displayName,
@@ -48,7 +48,7 @@ public sealed class TemplateAuthoringService : ITemplateAuthoringService
             rules,
             promptKey);
 
-        var request = new CreateUserAssessmentVersionRequest(
+        var request = new CreateUserTemplateVersionRequest(
             ResolveOwnerUserId(),
             assessmentId,
             displayName,

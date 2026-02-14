@@ -84,10 +84,10 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             ct.ThrowIfCancellationRequested();
 
             var text = await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
-            var seed = JsonSerializer.Deserialize<SystemAssessmentSeedDocument>(text, JsonOptions)
+            var seed = JsonSerializer.Deserialize<SystemTemplateSeedDocument>(text, JsonOptions)
                        ?? throw new FormatException($"模板文件解析失败: {file}");
 
-            ValidateSystemSeed(seed, file);
+            ValidateSystemTemplateSeed(seed, file);
 
             var promptFilePath = Path.Combine(promptDirectory, seed.PromptFile);
             if (!File.Exists(promptFilePath))
@@ -114,7 +114,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
 
     /// <inheritdoc />
     public Task<long> CreateUserAssessmentVersionAsync(
-        CreateUserAssessmentVersionRequest request,
+        CreateUserTemplateVersionRequest request,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -125,7 +125,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             request.AssessmentId,
             request.DisplayName,
             request.Version,
-            request.Assessment,
+            request.AssessmentDefinition,
             request.PromptKey,
             request.PromptVersion,
             request.PromptContent,
@@ -135,7 +135,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
     }
 
     /// <inheritdoc />
-    public async Task<AssessmentVersionDescriptor?> GetAssessmentVersionAsync(
+    public async Task<TemplateVersionDetail?> GetAssessmentVersionAsync(
         long assessmentVersionId,
         CancellationToken ct = default)
     {
@@ -149,7 +149,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
     }
 
     /// <inheritdoc />
-    public async Task<AssessmentVersionDescriptor?> GetAssessmentVersionAsync(
+    public async Task<TemplateVersionDetail?> GetAssessmentVersionAsync(
         string assessmentId,
         string version,
         CancellationToken ct = default)
@@ -173,7 +173,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         string assessmentId,
         string displayName,
         string assessmentVersion,
-        Assessment assessment,
+        AssessmentDefinition assessment,
         string promptKey,
         string promptVersion,
         string promptContent,
@@ -243,7 +243,10 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         return assessmentVersionId;
     }
 
-    private static void ValidateSystemSeed(SystemAssessmentSeedDocument seed, string filePath)
+    /// <summary>
+    ///     校验系统模板种子文档的一致性约束。
+    /// </summary>
+    private static void ValidateSystemTemplateSeed(SystemTemplateSeedDocument seed, string filePath)
     {
         if (seed.Assessment is null)
             throw new FormatException($"模板文件缺少 assessment 节点: {filePath}");
@@ -251,6 +254,10 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         if (!string.Equals(seed.Assessment.Id, seed.AssessmentId, StringComparison.Ordinal))
             throw new FormatException(
                 $"模板文件 AssessmentId 与 assessment.id 不一致: {filePath} | {seed.AssessmentId} != {seed.Assessment.Id}");
+
+        if (!string.Equals(seed.Assessment.Version, seed.Version, StringComparison.Ordinal))
+            throw new FormatException(
+                $"模板文件 Version 与 assessment.ver 不一致: {filePath} | {seed.Version} != {seed.Assessment.Version}");
 
         if (!string.Equals(seed.Assessment.PromptKey, seed.PromptKey, StringComparison.Ordinal))
             throw new FormatException(
@@ -425,7 +432,7 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         return Convert.ToInt64(scalar);
     }
 
-    private static async Task<AssessmentVersionDescriptor?> ReadDescriptorAsync(
+    private static async Task<TemplateVersionDetail?> ReadDescriptorAsync(
         SqliteDataReader reader,
         CancellationToken ct)
     {
@@ -433,10 +440,10 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             return null;
 
         var assessmentJson = reader.GetString(6);
-        var assessment = JsonSerializer.Deserialize<Assessment>(assessmentJson, JsonOptions)
+        var assessment = JsonSerializer.Deserialize<AssessmentDefinition>(assessmentJson, JsonOptions)
                          ?? throw new FormatException("assessment_json 反序列化失败。");
 
-        return new AssessmentVersionDescriptor(
+        return new TemplateVersionDetail(
             reader.GetInt64(0),
             reader.GetString(1),
             reader.GetString(2),
@@ -481,7 +488,11 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
     }
 
-    private sealed class SystemAssessmentSeedDocument
+    /// <summary>
+    ///     系统模板种子文档（*.assessment.json）的反序列化模型。
+    ///     外层字段用于目录元数据，内层 <c>assessment</c> 字段是模板正文定义。
+    /// </summary>
+    private sealed class SystemTemplateSeedDocument
     {
         public required string AssessmentId { get; init; }
         public required string Version { get; init; }
@@ -490,6 +501,9 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         public required string PromptVersion { get; init; }
         public required string PromptFile { get; init; }
         public bool IsPublished { get; init; } = true;
-        public required Assessment Assessment { get; init; }
+        /// <summary>
+        ///     对应 JSON 字段 <c>assessment</c>：模板正文定义。
+        /// </summary>
+        public required AssessmentDefinition Assessment { get; init; }
     }
 }

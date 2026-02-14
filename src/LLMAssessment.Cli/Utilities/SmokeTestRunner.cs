@@ -88,7 +88,7 @@ internal static class SmokeTestRunner
             kernelCoordinator);
 
         var sessionFactory = new SessionFactory(loggerFactory, sessionStore);
-        var plan = BuildPlan(mbtiVersion.Assessment, mbtiVersion.AssessmentVersionId);
+        var plan = BuildPlan(mbtiVersion.AssessmentDefinition, mbtiVersion.AssessmentVersionId);
 
         var sessionOptions = new SessionOptions
         {
@@ -131,7 +131,7 @@ internal static class SmokeTestRunner
         return 0;
     }
 
-    private static SessionPlan BuildPlan(Assessment assessment, long assessmentVersionId)
+    private static SessionPlan BuildPlan(AssessmentDefinition assessment, long assessmentVersionId)
     {
         ArgumentNullException.ThrowIfNull(assessment);
 

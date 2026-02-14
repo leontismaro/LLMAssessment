@@ -20,19 +20,19 @@ public interface IAssessmentCatalog
     /// <summary>
     ///     创建用户自定义模板版本。
     /// </summary>
-    Task<long> CreateUserAssessmentVersionAsync(CreateUserAssessmentVersionRequest request,
+    Task<long> CreateUserAssessmentVersionAsync(CreateUserTemplateVersionRequest request,
         CancellationToken ct = default);
 
     /// <summary>
     ///     按版本主键读取模板版本详情。
     /// </summary>
-    Task<AssessmentVersionDescriptor?> GetAssessmentVersionAsync(long assessmentVersionId,
+    Task<TemplateVersionDetail?> GetAssessmentVersionAsync(long assessmentVersionId,
         CancellationToken ct = default);
 
     /// <summary>
     ///     按业务 ID 与版本号读取模板版本详情。
     /// </summary>
-    Task<AssessmentVersionDescriptor?> GetAssessmentVersionAsync(
+    Task<TemplateVersionDetail?> GetAssessmentVersionAsync(
         string assessmentId,
         string version,
         CancellationToken ct = default);

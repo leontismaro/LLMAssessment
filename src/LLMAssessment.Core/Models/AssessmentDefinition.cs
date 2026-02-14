@@ -19,7 +19,7 @@ namespace LLMAssessment.Core.Models;
 ///     Prompt 模板键（可选）。
 ///     <para>用于在不修改 <see cref="Id" /> 的情况下绑定/复用系统模板文件。</para>
 /// </param>
-public record Assessment(
+public record AssessmentDefinition(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("ver")] string Version,
     [property: JsonPropertyName("title")] string Title,
