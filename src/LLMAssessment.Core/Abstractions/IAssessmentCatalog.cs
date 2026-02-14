@@ -36,4 +36,17 @@ public interface IAssessmentCatalog
         string assessmentId,
         string version,
         CancellationToken ct = default);
+
+    /// <summary>
+    ///     获取系统模板的最新版本摘要列表。
+    /// </summary>
+    Task<IReadOnlyList<TemplateVersionSummary>> ListSystemTemplateVersionSummariesAsync(
+        CancellationToken ct = default);
+
+    /// <summary>
+    ///     获取指定用户模板的最新版本摘要列表。
+    /// </summary>
+    Task<IReadOnlyList<TemplateVersionSummary>> ListUserTemplateVersionSummariesAsync(
+        string ownerUserId,
+        CancellationToken ct = default);
 }

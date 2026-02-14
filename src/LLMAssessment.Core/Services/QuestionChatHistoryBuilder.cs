@@ -129,7 +129,7 @@ public sealed class QuestionChatHistoryBuilder : IQuestionChatHistoryBuilder
         if (remaining < 0) remaining = 0;
 
         return new InjectedContextSnapshot(
-            snapshot.Plan.TemplateId,
+            snapshot.Plan.TemplateDefinition,
             snapshot.Plan.Config,
             BuildInjectedProfile(snapshot.Plan.Profile),
             new InjectedProgress(

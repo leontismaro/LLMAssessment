@@ -50,11 +50,7 @@ public sealed class TemplateAuthoringService : ITemplateAuthoringService
 
         var request = new CreateUserTemplateVersionRequest(
             ResolveOwnerUserId(),
-            assessmentId,
-            displayName,
-            DefaultVersion,
             assessment,
-            promptKey,
             promptVersion,
             promptContent,
             draft.IsPublished);

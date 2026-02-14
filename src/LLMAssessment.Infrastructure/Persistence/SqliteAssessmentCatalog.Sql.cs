@@ -128,6 +128,61 @@ public sealed partial class SqliteAssessmentCatalog
                                                                     WHERE av.assessment_id = $assessment_id AND av.version = $version;
                                                                     """;
 
+    private const string ListLatestSystemTemplateVersionsSql = """
+                                                               SELECT
+                                                                   av.assessment_version_id,
+                                                                   av.assessment_id,
+                                                                   av.version,
+                                                                   ad.display_name,
+                                                                   ad.owner_type,
+                                                                   ad.owner_user_id,
+                                                                   av.assessment_json,
+                                                                   pv.prompt_key,
+                                                                   pv.version AS prompt_version,
+                                                                   av.is_published,
+                                                                   av.created_at_utc
+                                                               FROM assessment_versions av
+                                                               INNER JOIN assessment_definitions ad ON ad.assessment_id = av.assessment_id
+                                                               INNER JOIN prompt_versions pv ON pv.prompt_version_id = av.prompt_version_id
+                                                               WHERE ad.owner_type = 'system'
+                                                                 AND av.assessment_version_id = (
+                                                                     SELECT av2.assessment_version_id
+                                                                     FROM assessment_versions av2
+                                                                     WHERE av2.assessment_id = av.assessment_id
+                                                                     ORDER BY av2.created_at_utc DESC, av2.assessment_version_id DESC
+                                                                     LIMIT 1
+                                                                 )
+                                                               ORDER BY av.created_at_utc DESC, av.assessment_version_id DESC;
+                                                               """;
+
+    private const string ListLatestUserTemplateVersionsSql = """
+                                                             SELECT
+                                                                 av.assessment_version_id,
+                                                                 av.assessment_id,
+                                                                 av.version,
+                                                                 ad.display_name,
+                                                                 ad.owner_type,
+                                                                 ad.owner_user_id,
+                                                                 av.assessment_json,
+                                                                 pv.prompt_key,
+                                                                 pv.version AS prompt_version,
+                                                                 av.is_published,
+                                                                 av.created_at_utc
+                                                             FROM assessment_versions av
+                                                             INNER JOIN assessment_definitions ad ON ad.assessment_id = av.assessment_id
+                                                             INNER JOIN prompt_versions pv ON pv.prompt_version_id = av.prompt_version_id
+                                                             WHERE ad.owner_type = 'user'
+                                                               AND ad.owner_user_id = $owner_user_id
+                                                               AND av.assessment_version_id = (
+                                                                   SELECT av2.assessment_version_id
+                                                                   FROM assessment_versions av2
+                                                                   WHERE av2.assessment_id = av.assessment_id
+                                                                   ORDER BY av2.created_at_utc DESC, av2.assessment_version_id DESC
+                                                                   LIMIT 1
+                                                               )
+                                                             ORDER BY av.created_at_utc DESC, av.assessment_version_id DESC;
+                                                             """;
+
     private const string SelectPromptVersionSql = """
                                                   SELECT prompt_version_id, checksum
                                                   FROM prompt_versions

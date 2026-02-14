@@ -272,12 +272,7 @@ public class MainViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(result);
 
-        _homeDataService.UpsertUserTemplate(new UserTemplateEntry(
-            result.AssessmentId,
-            result.DisplayName,
-            result.Description,
-            result.CreatedAtUtc));
-
+        // 创建成功后直接从持久层回读，避免界面与数据库状态不一致。
         ReplaceWith(UserTemplates, _homeDataService.GetUserTemplates());
         CurrentMode = HomeContentMode.MyTemplates;
     }

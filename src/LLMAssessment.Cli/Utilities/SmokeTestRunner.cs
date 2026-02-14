@@ -152,7 +152,7 @@ internal static class SmokeTestRunner
 
     private static string ResolveCatalogDatabasePath()
     {
-        return GetEnv("TEMPLATE_CATALOG_DB") ?? "state-store/llm-assessment.db";
+        return GetEnv("TEMPLATE_CATALOG_DB") ?? new TemplateCatalogOptions().DatabasePath;
     }
 
     private static string ResolvePromptDirectory()

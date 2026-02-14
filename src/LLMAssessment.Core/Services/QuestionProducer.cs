@@ -272,7 +272,7 @@ public sealed class QuestionProducer : IAsyncDisposable
                     Volatile.Write(ref _pendingEnqueueStock, batch.Count);
 
                     _batchPostProcessor ??=
-                        new QuestionBatchPostProcessor(snapshot.Plan.SessionId, snapshot.Plan.TemplateId);
+                        new QuestionBatchPostProcessor(snapshot.Plan.SessionId, snapshot.Plan.TemplateDefinition);
                     batch = _batchPostProcessor.Process(snapshot, batch);
 
                     // 5) 拉成功，连续失败次数清零

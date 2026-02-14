@@ -106,7 +106,7 @@ public sealed class LlmQuestionSource : IQuestionSource
     /// </summary>
     private PromptTemplate LoadTemplate(ContextSnapshot snapshot)
     {
-        var promptKey = snapshot.Plan.TemplateId.PromptKey;
+        var promptKey = snapshot.Plan.TemplateDefinition.PromptKey;
         if (string.IsNullOrWhiteSpace(promptKey))
             throw new InvalidOperationException("PromptKey 为空，无法定位模板文件。");
 

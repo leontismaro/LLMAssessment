@@ -119,14 +119,19 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var assessment = request.AssessmentDefinition ?? throw new ArgumentException("AssessmentDefinition 不能为空。", nameof(request));
+        var promptKey = assessment.PromptKey;
+        if (string.IsNullOrWhiteSpace(promptKey))
+            throw new ArgumentException("AssessmentDefinition.PromptKey 不能为空。", nameof(request));
+
         return UpsertAssessmentVersionAsync(
             "user",
             request.OwnerUserId,
-            request.AssessmentId,
-            request.DisplayName,
-            request.Version,
-            request.AssessmentDefinition,
-            request.PromptKey,
+            assessment.Id,
+            assessment.Title,
+            assessment.Version,
+            assessment,
+            promptKey,
             request.PromptVersion,
             request.PromptContent,
             request.IsPublished,
@@ -165,6 +170,34 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
 
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await ReadDescriptorAsync(reader, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TemplateVersionSummary>> ListSystemTemplateVersionSummariesAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = ListLatestSystemTemplateVersionsSql;
+
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await ReadSummaryListAsync(reader, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TemplateVersionSummary>> ListUserTemplateVersionSummariesAsync(
+        string ownerUserId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerUserId);
+
+        await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = ListLatestUserTemplateVersionsSql;
+        command.Parameters.AddWithValue("$owner_user_id", ownerUserId);
+
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await ReadSummaryListAsync(reader, ct).ConfigureAwait(false);
     }
 
     private async Task<long> UpsertAssessmentVersionAsync(
@@ -456,6 +489,34 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             reader.GetString(9),
             reader.GetInt64(10) == 1,
             DateTimeOffset.Parse(reader.GetString(11)));
+    }
+
+    private static async Task<IReadOnlyList<TemplateVersionSummary>> ReadSummaryListAsync(
+        SqliteDataReader reader,
+        CancellationToken ct)
+    {
+        var list = new List<TemplateVersionSummary>();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var assessmentJson = reader.GetString(6);
+            var assessment = JsonSerializer.Deserialize<AssessmentDefinition>(assessmentJson, JsonOptions)
+                             ?? throw new FormatException("assessment_json 反序列化失败。");
+
+            list.Add(new TemplateVersionSummary(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                assessment.Description,
+                reader.GetString(7),
+                reader.GetString(8),
+                reader.GetInt64(9) == 1,
+                DateTimeOffset.Parse(reader.GetString(10))));
+        }
+
+        return list;
     }
 
     private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken ct)
