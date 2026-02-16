@@ -13,7 +13,7 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
 {
     private const int MinQuestionCount = 30;
     private const int MaxQuestionCount = 500;
-    private readonly Action<CreateSessionDraft> _onSubmit;
+    private readonly Func<CreateSessionDraft, Task> _onSubmit;
     private string? _ageInput;
     private string? _background;
     private string? _career;
@@ -24,13 +24,15 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
     private bool _focusRelationship;
     private string? _gender;
     private bool _hasAcceptedDeclaration;
+    private bool _isSubmitting;
     private bool _isOpen;
     private int _selectedQuestionCount = 60;
     private WizardOption _selectedLanguage;
     private WizardOption _selectedQuestionStyle;
     private SystemTemplateEntry? _selectedTemplate;
+    private string? _submitErrorMessage;
 
-    public CreateSessionWizardViewModel(Action<CreateSessionDraft> onSubmit)
+    public CreateSessionWizardViewModel(Func<CreateSessionDraft, Task> onSubmit)
     {
         _onSubmit = onSubmit ?? throw new ArgumentNullException(nameof(onSubmit));
 
@@ -64,20 +66,22 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
         var canPrevious = this.WhenAnyValue(
             x => x.IsOpen,
             x => x.CurrentStep,
-            (isOpen, step) => isOpen && step > 0);
+            x => x.IsSubmitting,
+            (isOpen, step, isSubmitting) => isOpen && !isSubmitting && step > 0);
 
         var canSubmit = this.WhenAnyValue(
             x => x.IsOpen,
             x => x.CurrentStep,
             x => x.SelectedTemplate,
             x => x.AgeInput,
-            (isOpen, step, template, ageInput) =>
-                isOpen && step == 3 && template is not null && IsAgeInputValid(ageInput));
+            x => x.IsSubmitting,
+            (isOpen, step, template, ageInput, isSubmitting) =>
+                isOpen && !isSubmitting && step == 3 && template is not null && IsAgeInputValid(ageInput));
 
         NextCommand = ReactiveCommand.Create(NextStep, canNext);
         PreviousCommand = ReactiveCommand.Create(PreviousStep, canPrevious);
         CloseCommand = ReactiveCommand.Create(Close);
-        SubmitCommand = ReactiveCommand.Create(Submit, canSubmit);
+        SubmitCommand = ReactiveCommand.CreateFromTask(SubmitAsync, canSubmit);
     }
 
     /// <summary>
@@ -375,6 +379,36 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
     public string AgeValidationMessage => "年龄需为 1 到 120 的整数，或留空。";
 
     /// <summary>
+    ///     是否正在提交。
+    /// </summary>
+    public bool IsSubmitting
+    {
+        get => _isSubmitting;
+        private set => this.RaiseAndSetIfChanged(ref _isSubmitting, value);
+    }
+
+    /// <summary>
+    ///     提交失败提示。
+    /// </summary>
+    public string? SubmitErrorMessage
+    {
+        get => _submitErrorMessage;
+        private set
+        {
+            if (string.Equals(_submitErrorMessage, value, StringComparison.Ordinal))
+                return;
+
+            this.RaiseAndSetIfChanged(ref _submitErrorMessage, value);
+            this.RaisePropertyChanged(nameof(ShowSubmitErrorMessage));
+        }
+    }
+
+    /// <summary>
+    ///     是否显示提交失败提示。
+    /// </summary>
+    public bool ShowSubmitErrorMessage => !string.IsNullOrWhiteSpace(SubmitErrorMessage);
+
+    /// <summary>
     ///     关注领域摘要。
     /// </summary>
     public string FocusDisplayText => BuildFocusDisplay();
@@ -469,7 +503,7 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
         IsOpen = false;
     }
 
-    private void Submit()
+    private async Task SubmitAsync()
     {
         if (SelectedTemplate is null)
             return;
@@ -491,14 +525,29 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
             BuildFocus(),
             NormalizeText(CustomStory));
 
-        _onSubmit(new CreateSessionDraft(SelectedTemplate, config, profile));
-        Close();
+        IsSubmitting = true;
+        SubmitErrorMessage = null;
+        try
+        {
+            await _onSubmit(new CreateSessionDraft(SelectedTemplate, config, profile));
+            Close();
+        }
+        catch (Exception ex)
+        {
+            SubmitErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
     }
 
     private void ResetForNewTemplate(SystemTemplateEntry template)
     {
         SelectedTemplate = template;
         HasAcceptedDeclaration = false;
+        IsSubmitting = false;
+        SubmitErrorMessage = null;
 
         SelectedQuestionCount = 60;
         SelectedLanguage = LanguageOptions[0];
@@ -525,6 +574,7 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(ShowNextButton));
         this.RaisePropertyChanged(nameof(ShowSubmitButton));
         this.RaisePropertyChanged(nameof(ShowAgeValidationError));
+        this.RaisePropertyChanged(nameof(ShowSubmitErrorMessage));
     }
 
     private ContextFocus BuildFocus()

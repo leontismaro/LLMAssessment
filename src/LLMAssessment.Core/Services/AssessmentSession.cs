@@ -112,6 +112,17 @@ public sealed class AssessmentSession : IAsyncDisposable
     public SessionState Status => _status;
 
     /// <summary>
+    ///     获取当前会话运行态（当前题目与已答题数）。
+    /// </summary>
+    public SessionRuntimeState GetRuntimeState()
+    {
+        lock (_contextLock)
+        {
+            return new SessionRuntimeState(_context.CurrentQuestion, _context.AnsweredCount);
+        }
+    }
+
+    /// <summary>
     ///     释放会话资源：先尝试完成会话，再释放生产者。
     /// </summary>
     /// <remarks>

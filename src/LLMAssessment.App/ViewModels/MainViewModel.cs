@@ -11,6 +11,7 @@ namespace LLMAssessment.App.ViewModels;
 public class MainViewModel : ViewModelBase
 {
     private const int RecentSessionLimit = 4;
+    private readonly IAssessmentSessionCoordinator _assessmentSessionCoordinator;
     private readonly IHomeDataService _homeDataService;
     private SystemTemplateEntry? _activeTemplate;
     private HomeContentMode _currentMode = HomeContentMode.TemplateHub;
@@ -19,13 +20,17 @@ public class MainViewModel : ViewModelBase
 
     public MainViewModel(
         IHomeDataService homeDataService,
-        ITemplateAuthoringService templateAuthoringService)
+        ITemplateAuthoringService templateAuthoringService,
+        IAssessmentSessionCoordinator assessmentSessionCoordinator)
     {
         _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
-        CreateWizard = new CreateSessionWizardViewModel(SubmitCreateSession);
+        _assessmentSessionCoordinator = assessmentSessionCoordinator ??
+                                        throw new ArgumentNullException(nameof(assessmentSessionCoordinator));
+        CreateWizard = new CreateSessionWizardViewModel(SubmitCreateSessionAsync);
         CreateTemplateWizard = new CreateTemplateWizardViewModel(
             templateAuthoringService ?? throw new ArgumentNullException(nameof(templateAuthoringService)),
             HandleTemplateCreated);
+        AssessmentRunner = new AssessmentRunnerViewModel(_assessmentSessionCoordinator, ExitAssessment);
 
         RecentSessions = [];
         SessionGroups = [];
@@ -73,6 +78,11 @@ public class MainViewModel : ViewModelBase
     ///     创建模板向导状态。
     /// </summary>
     public CreateTemplateWizardViewModel CreateTemplateWizard { get; }
+
+    /// <summary>
+    ///     答题页运行状态。
+    /// </summary>
+    public AssessmentRunnerViewModel AssessmentRunner { get; }
 
     /// <summary>
     ///     当前主内容模式。
@@ -157,6 +167,11 @@ public class MainViewModel : ViewModelBase
     ///     是否处于创建模板引导页。
     /// </summary>
     public bool IsCreateTemplateWizardMode => CurrentMode == HomeContentMode.CreateTemplateWizard;
+
+    /// <summary>
+    ///     是否处于答题页。
+    /// </summary>
+    public bool IsAssessmentMode => CurrentMode == HomeContentMode.Assessment;
 
     /// <summary>
     ///     当前是否有选中的模板。
@@ -252,20 +267,25 @@ public class MainViewModel : ViewModelBase
         CreateTemplateWizard.StartNew();
     }
 
-    private void SubmitCreateSession(CreateSessionDraft draft)
+    private async Task SubmitCreateSessionAsync(CreateSessionDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
+
+        var state = await _assessmentSessionCoordinator
+            .StartAsync(draft);
 
         var session = _homeDataService.CreateSessionFromTemplate(
             draft.Template,
             draft.Config,
-            draft.Profile);
+            draft.Profile,
+            state.SessionId);
 
         ActiveTemplate = draft.Template;
-        CurrentMode = HomeContentMode.TemplateIntro;
 
         RefreshSessionCollections();
-        SelectedSession = session;
+        SelectedSession = FindSessionById(state.SessionId) ?? session;
+        AssessmentRunner.LoadState(state);
+        CurrentMode = HomeContentMode.Assessment;
     }
 
     private void HandleTemplateCreated(TemplateCreationResult result)
@@ -281,6 +301,14 @@ public class MainViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(session);
         SelectedSession = session;
+
+        if (_assessmentSessionCoordinator.TryGetState(out var state) &&
+            state is not null &&
+            string.Equals(state.SessionId, session.SessionId, StringComparison.Ordinal))
+        {
+            AssessmentRunner.LoadState(state);
+            CurrentMode = HomeContentMode.Assessment;
+        }
     }
 
     private void RaiseContentModeFlags()
@@ -289,6 +317,7 @@ public class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(IsTemplateIntroMode));
         this.RaisePropertyChanged(nameof(IsMyTemplatesMode));
         this.RaisePropertyChanged(nameof(IsCreateTemplateWizardMode));
+        this.RaisePropertyChanged(nameof(IsAssessmentMode));
     }
 
     private void RefreshSessionCollections()
@@ -302,5 +331,16 @@ public class MainViewModel : ViewModelBase
         target.Clear();
         foreach (var item in source)
             target.Add(item);
+    }
+
+    private SessionSummary? FindSessionById(string sessionId)
+    {
+        return RecentSessions.FirstOrDefault(session =>
+            string.Equals(session.SessionId, sessionId, StringComparison.Ordinal));
+    }
+
+    private void ExitAssessment()
+    {
+        CurrentMode = HomeContentMode.TemplateIntro;
     }
 }

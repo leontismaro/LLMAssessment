@@ -34,5 +34,6 @@ public interface IHomeDataService
     SessionSummary CreateSessionFromTemplate(
         SystemTemplateEntry template,
         AssessmentConfig config,
-        UserProfile profile);
+        UserProfile profile,
+        string? sessionId = null);
 }

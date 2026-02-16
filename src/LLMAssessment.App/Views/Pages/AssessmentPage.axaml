@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:LLMAssessment.App.ViewModels"
+             mc:Ignorable="d"
+             d:DesignWidth="800"
+             d:DesignHeight="450"
+             x:Class="LLMAssessment.App.Views.Pages.AssessmentPage"
+             x:DataType="vm:AssessmentRunnerViewModel"
+             x:Name="AssessmentPageRoot">
+    <UserControl.Styles>
+        <Style Selector="Border.answer-card">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#24FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding TemplateName, StringFormat=模板：{0}}"
+                           FontSize="18"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding SessionTitle}"
+                           FontSize="12"
+                           Opacity="0.72" />
+                <TextBlock Text="{Binding ProgressText}"
+                           FontSize="12"
+                           Opacity="0.72" />
+                <TextBlock Text="{Binding StatusText}"
+                           FontSize="12"
+                           Opacity="0.72" />
+            </StackPanel>
+
+            <Button Grid.Column="1"
+                    VerticalAlignment="Top"
+                    Content="退出答题"
+                    Command="{Binding ExitCommand}" />
+        </Grid>
+
+        <TextBlock Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ShowErrorMessage}"
+                   Foreground="#E57373"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+
+        <Border Classes="answer-card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding QuestionCode, StringFormat=题号：{0}}"
+                           FontSize="12"
+                           Opacity="0.72" />
+                <TextBlock Text="{Binding QuestionText}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel IsVisible="{Binding IsSingleChoiceType}" Spacing="8">
+            <TextBlock Text="请选择一个选项：" FontSize="13" />
+            <ItemsControl ItemsSource="{Binding OptionItems}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChoiceOptionItem">
+                        <RadioButton GroupName="single-answer"
+                                     IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                     Content="{Binding Text}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsMultipleChoiceType}" Spacing="8">
+            <TextBlock Text="可多选：" FontSize="13" />
+            <ItemsControl ItemsSource="{Binding OptionItems}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChoiceOptionItem">
+                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                  Content="{Binding Text}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsOpenEndedType}" Spacing="8">
+            <TextBlock Text="请输入你的回答：" FontSize="13" />
+            <TextBox Text="{Binding OpenEndedAnswer, Mode=TwoWay}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="120" />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsFillInTheBlankType}" Spacing="8">
+            <TextBlock Text="请完成以下填空：" FontSize="13" />
+            <ItemsControl ItemsSource="{Binding BlankAnswerItems}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BlankAnswerItem">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Index, StringFormat=空 {0}}"
+                                       VerticalAlignment="Center"
+                                       Opacity="0.8" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding Text, Mode=TwoWay}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <TextBlock Text="会话已完成。你可以退出答题页返回模板区域。"
+                   IsVisible="{Binding IsCompleted}"
+                   FontSize="13"
+                   Opacity="0.78"
+                   TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Content="跳过本题"
+                    IsVisible="{Binding HasCurrentQuestion}"
+                    Command="{Binding SkipQuestionCommand}" />
+            <Button Content="提交答案"
+                    IsVisible="{Binding HasCurrentQuestion}"
+                    Command="{Binding SubmitAnswerCommand}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

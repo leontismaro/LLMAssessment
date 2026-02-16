@@ -437,7 +437,7 @@ public sealed class CreateTemplateWizardViewModel : ViewModelBase
                 Require(PromptContent),
                 IsPublished);
 
-            var result = await _templateAuthoringService.CreateTemplateAsync(draft).ConfigureAwait(false);
+            var result = await _templateAuthoringService.CreateTemplateAsync(draft);
             SuccessMessage = $"模板创建成功：{result.DisplayName} ({result.AssessmentId} / v{result.Version})";
             _onCreated(result);
         }

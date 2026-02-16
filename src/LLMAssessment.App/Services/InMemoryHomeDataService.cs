@@ -126,7 +126,8 @@ public sealed class InMemoryHomeDataService : IHomeDataService
     public SessionSummary CreateSessionFromTemplate(
         SystemTemplateEntry template,
         AssessmentConfig config,
-        UserProfile profile)
+        UserProfile profile,
+        string? sessionId = null)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(config);
@@ -136,7 +137,7 @@ public sealed class InMemoryHomeDataService : IHomeDataService
         {
             var now = DateTimeOffset.UtcNow;
             var session = new SessionSummary(
-                $"sess-{now:yyyyMMddHHmmss}",
+                string.IsNullOrWhiteSpace(sessionId) ? $"sess-{now:yyyyMMddHHmmss}" : sessionId,
                 template.TemplateId,
                 template.DisplayName,
                 $"{template.DisplayName} · {config.QuestionCount}题",

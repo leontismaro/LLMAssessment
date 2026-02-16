@@ -151,6 +151,28 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <StackPanel IsVisible="{Binding IsAssessmentMode}" Spacing="16">
+                        <Grid ColumnDefinitions="*,Auto"
+                              ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="答题中"
+                                           FontSize="26"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="会话已创建，按当前题目完成作答。"
+                                           FontSize="13"
+                                           Opacity="0.72"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Content="返回模板中心"
+                                    Command="{Binding OpenTemplateHubCommand}" />
+                        </Grid>
+
+                        <pages:AssessmentPage DataContext="{Binding AssessmentRunner}" />
+                    </StackPanel>
+
                     <StackPanel IsVisible="{Binding IsMyTemplatesMode}" Spacing="16">
                         <Grid ColumnDefinitions="*,Auto"
                               ColumnSpacing="10">
@@ -371,6 +393,12 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
+
+                        <TextBlock Text="{Binding SubmitErrorMessage}"
+                                   IsVisible="{Binding ShowSubmitErrorMessage}"
+                                   Foreground="#E57373"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                 </ScrollViewer>
 

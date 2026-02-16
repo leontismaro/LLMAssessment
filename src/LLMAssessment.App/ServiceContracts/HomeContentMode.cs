@@ -8,5 +8,6 @@ public enum HomeContentMode
     TemplateHub = 0,
     TemplateIntro = 1,
     MyTemplates = 2,
-    CreateTemplateWizard = 3
+    CreateTemplateWizard = 3,
+    Assessment = 4
 }
