@@ -19,6 +19,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<PromptTemplateParser>();
         services.AddSingleton<ISystemPromptBuilder, SystemPromptBuilder>();
         services.AddSingleton<IQuestionChatHistoryBuilder, QuestionChatHistoryBuilder>();
+        services.AddSingleton<ITextScoringChatHistoryBuilder, TextScoringChatHistoryBuilder>();
         services.AddSingleton<SessionFactory>();
 
         return services;

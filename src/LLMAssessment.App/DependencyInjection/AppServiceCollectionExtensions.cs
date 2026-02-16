@@ -1,6 +1,7 @@
 using LLMAssessment.App.ViewModels;
 using LLMAssessment.App.Views;
 using LLMAssessment.App.Views.Pages;
+using LLMAssessment.Core.Abstractions;
 using LLMAssessment.App.ServiceContracts;
 using LLMAssessment.App.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public static class AppServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddSingleton<Func<IQuestionSource>>(sp => () => sp.GetRequiredService<IQuestionSource>());
         services.AddSingleton<IHomeDataService, InMemoryHomeDataService>();
         services.AddSingleton<IAssessmentSessionCoordinator, AssessmentSessionCoordinator>();
         services.AddSingleton<ITemplateAuthoringService, TemplateAuthoringService>();

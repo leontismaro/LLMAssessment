@@ -13,6 +13,7 @@ namespace LLMAssessment.Core.Models.Dto;
 /// <param name="Profile">用户级画像数据</param>
 /// <param name="CreatedAtUtc">创建时间 (UTC)</param>
 /// <param name="AssessmentVersionId">关联的模板版本主键（可空，用于向后兼容）</param>
+/// <param name="PromptVersion">关联的主 Prompt 版本号（可空，用于向后兼容）</param>
 public sealed record SessionPlan(
     string SessionId,
     [property: JsonPropertyName("TemplateId")]
@@ -20,5 +21,7 @@ public sealed record SessionPlan(
     AssessmentConfig Config,
     UserProfile Profile,
     DateTime CreatedAtUtc,
-    long? AssessmentVersionId = null
+    long? AssessmentVersionId = null,
+    [property: JsonPropertyName("PromptVersion")]
+    string? PromptVersion = null
 );

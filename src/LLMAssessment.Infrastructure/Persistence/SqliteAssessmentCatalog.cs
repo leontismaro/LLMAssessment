@@ -89,11 +89,27 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
 
             ValidateSystemTemplateSeed(seed, file);
 
-            var promptFilePath = Path.Combine(promptDirectory, seed.PromptFile);
-            if (!File.Exists(promptFilePath))
-                throw new FileNotFoundException($"系统模板指定的 Prompt 文件不存在: {promptFilePath}", promptFilePath);
+            var prompt = await LoadPromptSeedSpecAsync(
+                    promptDirectory,
+                    seed.PromptKey,
+                    seed.PromptVersion,
+                    seed.PromptFile,
+                    "主 Prompt",
+                    ct)
+                .ConfigureAwait(false);
 
-            var promptContent = await File.ReadAllTextAsync(promptFilePath, ct).ConfigureAwait(false);
+            PromptSeedSpec? scoringPrompt = null;
+            if (HasScoringPrompt(seed))
+            {
+                scoringPrompt = await LoadPromptSeedSpecAsync(
+                        promptDirectory,
+                        seed.ScoringPromptKey!,
+                        seed.ScoringPromptVersion!,
+                        seed.ScoringPromptFile!,
+                        "评分 Prompt",
+                        ct)
+                    .ConfigureAwait(false);
+            }
 
             await UpsertAssessmentVersionAsync(
                     "system",
@@ -102,9 +118,8 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
                     seed.DisplayName,
                     seed.Version,
                     seed.Assessment,
-                    seed.PromptKey,
-                    seed.PromptVersion,
-                    promptContent,
+                    prompt,
+                    scoringPrompt,
                     seed.IsPublished,
                     true,
                     ct)
@@ -120,9 +135,11 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         ArgumentNullException.ThrowIfNull(request);
 
         var assessment = request.AssessmentDefinition ?? throw new ArgumentException("AssessmentDefinition 不能为空。", nameof(request));
-        var promptKey = assessment.PromptKey;
-        if (string.IsNullOrWhiteSpace(promptKey))
-            throw new ArgumentException("AssessmentDefinition.PromptKey 不能为空。", nameof(request));
+        var prompt = CreatePromptSeedSpec(
+            assessment.PromptKey,
+            request.PromptVersion,
+            request.PromptContent,
+            "主 Prompt");
 
         return UpsertAssessmentVersionAsync(
             "user",
@@ -131,9 +148,8 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
             assessment.Title,
             assessment.Version,
             assessment,
-            promptKey,
-            request.PromptVersion,
-            request.PromptContent,
+            prompt,
+            null,
             request.IsPublished,
             false,
             ct);
@@ -207,27 +223,25 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         string displayName,
         string assessmentVersion,
         AssessmentDefinition assessment,
-        string promptKey,
-        string promptVersion,
-        string promptContent,
+        PromptSeedSpec prompt,
+        PromptSeedSpec? scoringPrompt,
         bool isPublished,
         bool isSystemPrompt,
         CancellationToken ct)
     {
-        ValidateTemplateIdentity(ownerType, ownerUserId, assessmentId, displayName, assessmentVersion, promptKey,
-            promptVersion);
+        ValidateTemplateIdentity(ownerType, ownerUserId, assessmentId, displayName, assessmentVersion, prompt.Key,
+            prompt.Version);
         ArgumentNullException.ThrowIfNull(assessment);
-        ArgumentException.ThrowIfNullOrWhiteSpace(promptContent);
 
         await EnsureSchemaAsync(ct).ConfigureAwait(false);
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var normalizedPromptContent = ChecksumUtil.NormalizeText(promptContent);
+        var normalizedPromptContent = ChecksumUtil.NormalizeText(prompt.Content);
         var promptChecksum = ChecksumUtil.ComputeSha256Hex(normalizedPromptContent);
 
         var normalizedAssessmentJson = ChecksumUtil.NormalizeText(JsonSerializer.Serialize(assessment, JsonOptions));
         var assessmentChecksumInput =
-            $"{normalizedAssessmentJson}\n#promptKey={promptKey}\n#promptVersion={promptVersion}";
+            $"{normalizedAssessmentJson}\n#promptKey={prompt.Key}\n#promptVersion={prompt.Version}";
         var assessmentChecksum = ChecksumUtil.ComputeSha256Hex(assessmentChecksumInput);
 
         // 三段式事务：prompt -> definition -> version，确保引用完整。
@@ -239,14 +253,32 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         var promptVersionId = await UpsertPromptVersionAsync(
                 connection,
                 transaction,
-                promptKey,
-                promptVersion,
+                prompt.Key,
+                prompt.Version,
                 normalizedPromptContent,
                 promptChecksum,
                 isSystemPrompt,
                 nowUtc,
                 ct)
             .ConfigureAwait(false);
+
+        if (scoringPrompt is not null)
+        {
+            var normalizedScoringPromptContent = ChecksumUtil.NormalizeText(scoringPrompt.Content);
+            var scoringPromptChecksum = ChecksumUtil.ComputeSha256Hex(normalizedScoringPromptContent);
+
+            await UpsertPromptVersionAsync(
+                    connection,
+                    transaction,
+                    scoringPrompt.Key,
+                    scoringPrompt.Version,
+                    normalizedScoringPromptContent,
+                    scoringPromptChecksum,
+                    isSystemPrompt,
+                    nowUtc,
+                    ct)
+                .ConfigureAwait(false);
+        }
 
         await UpsertAssessmentDefinitionAsync(
                 connection,
@@ -295,6 +327,25 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         if (!string.Equals(seed.Assessment.PromptKey, seed.PromptKey, StringComparison.Ordinal))
             throw new FormatException(
                 $"模板文件 PromptKey 与 assessment.prompt_key 不一致: {filePath} | {seed.PromptKey} != {seed.Assessment.PromptKey}");
+
+        var hasScoringPrompt = ValidateOptionalTriple(
+            seed.ScoringPromptKey,
+            seed.ScoringPromptVersion,
+            seed.ScoringPromptFile,
+            "评分 Prompt 字段（scoringPromptKey/scoringPromptVersion/scoringPromptFile）",
+            filePath);
+
+        if (hasScoringPrompt)
+        {
+            var expectedScoringPromptKey = $"{seed.PromptKey}.text_scoring";
+            if (!string.Equals(seed.ScoringPromptKey, expectedScoringPromptKey, StringComparison.Ordinal))
+                throw new FormatException(
+                    $"模板文件评分 PromptKey 必须为主 PromptKey 的 .text_scoring 后缀: {filePath} | {seed.ScoringPromptKey} != {expectedScoringPromptKey}");
+
+            if (!string.Equals(seed.ScoringPromptVersion, seed.PromptVersion, StringComparison.Ordinal))
+                throw new FormatException(
+                    $"模板文件评分 PromptVersion 必须与主 PromptVersion 一致: {filePath} | {seed.ScoringPromptVersion} != {seed.PromptVersion}");
+        }
     }
 
     private static void ValidateTemplateIdentity(
@@ -317,6 +368,63 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
 
         if (ownerType == "user")
             ArgumentException.ThrowIfNullOrWhiteSpace(ownerUserId);
+    }
+
+    private static bool ValidateOptionalTriple(
+        string? first,
+        string? second,
+        string? third,
+        string fieldSetName,
+        string location)
+    {
+        var hasFirst = !string.IsNullOrWhiteSpace(first);
+        var hasSecond = !string.IsNullOrWhiteSpace(second);
+        var hasThird = !string.IsNullOrWhiteSpace(third);
+        var hasAny = hasFirst || hasSecond || hasThird;
+
+        if (hasAny && !(hasFirst && hasSecond && hasThird))
+            throw new FormatException($"{fieldSetName} 必须同时存在: {location}");
+
+        return hasAny;
+    }
+
+    private static bool HasScoringPrompt(SystemTemplateSeedDocument seed)
+    {
+        return !string.IsNullOrWhiteSpace(seed.ScoringPromptKey);
+    }
+
+    private static PromptSeedSpec CreatePromptSeedSpec(
+        string? promptKey,
+        string? promptVersion,
+        string? promptContent,
+        string promptName)
+    {
+        if (string.IsNullOrWhiteSpace(promptKey))
+            throw new ArgumentException($"{promptName} Key 不能为空。", nameof(promptKey));
+
+        if (string.IsNullOrWhiteSpace(promptVersion))
+            throw new ArgumentException($"{promptName} Version 不能为空。", nameof(promptVersion));
+
+        if (string.IsNullOrWhiteSpace(promptContent))
+            throw new ArgumentException($"{promptName} 内容不能为空。", nameof(promptContent));
+
+        return new PromptSeedSpec(promptKey.Trim(), promptVersion.Trim(), promptContent);
+    }
+
+    private static async Task<PromptSeedSpec> LoadPromptSeedSpecAsync(
+        string promptDirectory,
+        string promptKey,
+        string promptVersion,
+        string promptFile,
+        string promptName,
+        CancellationToken ct)
+    {
+        var promptFilePath = Path.Combine(promptDirectory, promptFile);
+        if (!File.Exists(promptFilePath))
+            throw new FileNotFoundException($"系统模板指定的{promptName}文件不存在: {promptFilePath}", promptFilePath);
+
+        var promptContent = await File.ReadAllTextAsync(promptFilePath, ct).ConfigureAwait(false);
+        return CreatePromptSeedSpec(promptKey, promptVersion, promptContent, promptName);
     }
 
     private async Task<long> UpsertPromptVersionAsync(
@@ -561,10 +669,18 @@ public sealed partial class SqliteAssessmentCatalog : IAssessmentCatalog
         public required string PromptKey { get; init; }
         public required string PromptVersion { get; init; }
         public required string PromptFile { get; init; }
+        public string? ScoringPromptKey { get; init; }
+        public string? ScoringPromptVersion { get; init; }
+        public string? ScoringPromptFile { get; init; }
         public bool IsPublished { get; init; } = true;
         /// <summary>
         ///     对应 JSON 字段 <c>assessment</c>：模板正文定义。
         /// </summary>
         public required AssessmentDefinition Assessment { get; init; }
     }
+
+    private sealed record PromptSeedSpec(
+        string Key,
+        string Version,
+        string Content);
 }

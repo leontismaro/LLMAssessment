@@ -5,6 +5,9 @@
   "promptKey": "MBTI_V1",
   "promptVersion": "1.0.0",
   "promptFile": "MBTI_V1.txt",
+  "scoringPromptKey": "MBTI_V1.text_scoring",
+  "scoringPromptVersion": "1.0.0",
+  "scoringPromptFile": "MBTI_V1.text_scoring.txt",
   "isPublished": true,
   "assessment": {
     "id": "MBTI_V1",

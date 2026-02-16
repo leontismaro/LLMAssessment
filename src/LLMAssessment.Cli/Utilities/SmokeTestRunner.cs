@@ -88,7 +88,10 @@ internal static class SmokeTestRunner
             kernelCoordinator);
 
         var sessionFactory = new SessionFactory(loggerFactory, sessionStore);
-        var plan = BuildPlan(mbtiVersion.AssessmentDefinition, mbtiVersion.AssessmentVersionId);
+        var plan = BuildPlan(
+            mbtiVersion.AssessmentDefinition,
+            mbtiVersion.AssessmentVersionId,
+            mbtiVersion.PromptVersion);
 
         var sessionOptions = new SessionOptions
         {
@@ -131,9 +134,13 @@ internal static class SmokeTestRunner
         return 0;
     }
 
-    private static SessionPlan BuildPlan(AssessmentDefinition assessment, long assessmentVersionId)
+    private static SessionPlan BuildPlan(
+        AssessmentDefinition assessment,
+        long assessmentVersionId,
+        string promptVersion)
     {
         ArgumentNullException.ThrowIfNull(assessment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(promptVersion);
 
         var config = new AssessmentConfig(
             TestType.MBTI,
@@ -147,7 +154,8 @@ internal static class SmokeTestRunner
             config,
             UserProfile.Anonymous,
             DateTime.UtcNow,
-            assessmentVersionId);
+            assessmentVersionId,
+            promptVersion);
     }
 
     private static string ResolveCatalogDatabasePath()

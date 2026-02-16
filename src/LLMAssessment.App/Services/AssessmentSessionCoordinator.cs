@@ -7,7 +7,6 @@ using LLMAssessment.Core.Models.Dto;
 using LLMAssessment.Core.Models.Enums;
 using LLMAssessment.Core.Models.TemplateCatalog;
 using LLMAssessment.Core.Services;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace LLMAssessment.App.Services;
@@ -20,20 +19,25 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
     private readonly IAssessmentCatalog _assessmentCatalog;
     private readonly ILogger<AssessmentSessionCoordinator> _logger;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
-    private readonly IServiceProvider _serviceProvider;
+    private readonly Func<IQuestionSource> _questionSourceFactory;
     private readonly SessionFactory _sessionFactory;
+    private readonly ITextAnswerScorer? _textAnswerScorer;
 
     private ActiveSessionEntry? _activeSession;
+    private Task _textScoringTask = Task.CompletedTask;
+    private CancellationTokenSource? _textScoringCts;
 
     public AssessmentSessionCoordinator(
         IAssessmentCatalog assessmentCatalog,
         SessionFactory sessionFactory,
-        IServiceProvider serviceProvider,
-        ILogger<AssessmentSessionCoordinator> logger)
+        Func<IQuestionSource> questionSourceFactory,
+        ILogger<AssessmentSessionCoordinator> logger,
+        ITextAnswerScorer? textAnswerScorer = null)
     {
         _assessmentCatalog = assessmentCatalog ?? throw new ArgumentNullException(nameof(assessmentCatalog));
         _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
-        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+        _questionSourceFactory = questionSourceFactory ?? throw new ArgumentNullException(nameof(questionSourceFactory));
+        _textAnswerScorer = textAnswerScorer;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -51,10 +55,11 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
             draft.Config,
             draft.Profile,
             DateTime.UtcNow,
-            version.AssessmentVersionId);
+            version.AssessmentVersionId,
+            version.PromptVersion);
 
         var options = BuildSessionOptions();
-        var source = _serviceProvider.GetRequiredService<IQuestionSource>();
+        var source = _questionSourceFactory();
         var session = _sessionFactory.Create(plan, source, options);
 
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
@@ -73,13 +78,17 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
             _activeSession = nextActive;
 
             if (previous is not null)
+            {
+                await StopTextScoringLoopAsync().ConfigureAwait(false);
                 await DisposeEntryAsync(previous).ConfigureAwait(false);
+            }
 
             _logger.LogInformation(
                 "会话创建成功 SessionId={SessionId} Template={TemplateId}",
                 sessionId,
                 version.AssessmentId);
 
+            TryStartTextScoringLoop(nextActive);
             return nextActive.ToState();
         }
         catch
@@ -118,6 +127,7 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
 
             var answer = new UserAnswer(currentQuestion.Id, currentQuestion.Type, payload);
             await entry.Session.SubmitAnswerAsync(answer, ct).ConfigureAwait(false);
+            TryStartTextScoringLoop(entry);
 
             runtimeState = entry.Session.GetRuntimeState();
 
@@ -165,6 +175,7 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
                 return;
 
             _activeSession = null;
+            await StopTextScoringLoopAsync().ConfigureAwait(false);
             await DisposeEntryAsync(entry).ConfigureAwait(false);
         }
         finally
@@ -179,6 +190,79 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
             await entry.Session.CompleteAsync().ConfigureAwait(false);
 
         await entry.Session.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private void TryStartTextScoringLoop(ActiveSessionEntry entry)
+    {
+        if (_textAnswerScorer is null)
+            return;
+
+        if (!_textScoringTask.IsCompleted)
+            return;
+
+        var cts = new CancellationTokenSource();
+        _textScoringCts?.Dispose();
+        _textScoringCts = cts;
+
+        _textScoringTask = RunTextScoringLoopAsync(entry, cts.Token);
+    }
+
+    private async Task RunTextScoringLoopAsync(ActiveSessionEntry entry, CancellationToken ct)
+    {
+        if (_textAnswerScorer is null)
+            return;
+
+        while (!ct.IsCancellationRequested)
+        {
+            int processed;
+            try
+            {
+                processed = await entry.Session
+                    .ScorePendingTextAnswersAsync(_textAnswerScorer, 4, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "文本题评分循环异常中断 SessionId={SessionId}", entry.Session.SessionId);
+                break;
+            }
+
+            if (processed <= 0)
+                break;
+        }
+    }
+
+    private async Task StopTextScoringLoopAsync()
+    {
+        var cts = _textScoringCts;
+        var task = _textScoringTask;
+
+        _textScoringCts = null;
+        _textScoringTask = Task.CompletedTask;
+
+        if (cts is not null)
+            cts.Cancel();
+
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // 预期中的取消退出。
+        }
+        finally
+        {
+            cts?.Dispose();
+        }
     }
 
     private async Task<TemplateVersionDetail> ResolveSystemTemplateVersionAsync(
@@ -218,7 +302,7 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
 
     private static string CreateSessionId()
     {
-        return $"sess-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}"[..32];
+        return $"sess-{Guid.NewGuid():N}"[..32];
     }
 
     private sealed class ActiveSessionEntry

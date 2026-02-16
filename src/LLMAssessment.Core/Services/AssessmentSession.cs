@@ -7,6 +7,7 @@ using LLMAssessment.Core.Models.Enums;
 using LLMAssessment.Core.Models.SessionPersistence;
 using LLMAssessment.Core.Models.SessionRuntime;
 using Microsoft.Extensions.Logging;
+using System.Collections.ObjectModel;
 
 namespace LLMAssessment.Core.Services;
 
@@ -37,6 +38,9 @@ public sealed class AssessmentSession : IAsyncDisposable
 
     // 状态锁
     private readonly object _stateLock = new();
+
+    // 完成标记
+    private int _completed;
 
     // 释放标记
     private int _disposed;
@@ -130,7 +134,14 @@ public sealed class AssessmentSession : IAsyncDisposable
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
+        if (Volatile.Read(ref _disposed) == 1)
+            return;
+
         await CompleteAsync().ConfigureAwait(false);
+
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+            return;
+
         await _producer.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -213,7 +224,9 @@ public sealed class AssessmentSession : IAsyncDisposable
     /// <param name="timeout">等待生产者退出的超时时间</param>
     public async Task CompleteAsync(TimeSpan? timeout = null)
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        ThrowIfDisposed();
+
+        if (Interlocked.Exchange(ref _completed, 1) == 1)
             return;
 
         lock (_stateLock)
@@ -291,6 +304,99 @@ public sealed class AssessmentSession : IAsyncDisposable
             throw new InvalidOperationException(result.FirstError ?? "答案提交失败。");
 
         await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     处理一批待评分文本题：拉取队列 -> 调用评分器 -> 回写结果 -> 持久化。
+    /// </summary>
+    /// <param name="scorer">文本题评分器</param>
+    /// <param name="maxBatchSize">单批最大处理量</param>
+    /// <param name="ct">取消令牌</param>
+    /// <returns>本次尝试处理的条数</returns>
+    public async Task<int> ScorePendingTextAnswersAsync(
+        ITextAnswerScorer scorer,
+        int maxBatchSize = 4,
+        CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(scorer);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBatchSize);
+
+        ContextSnapshot snapshot;
+        List<TextScoringWorkItem> workItems;
+
+        lock (_contextLock)
+        {
+            workItems = TakeTextScoringWorkItemsUnsafe(maxBatchSize);
+            if (workItems.Count == 0)
+                return 0;
+
+            snapshot = _context.CreateSnapshot(Plan);
+        }
+
+        IReadOnlyList<TextScoringResult> results;
+        try
+        {
+            results = await scorer.ScoreBatchAsync(snapshot, workItems, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var nowUtc = DateTimeOffset.UtcNow;
+            lock (_contextLock)
+            {
+                foreach (var workItem in workItems)
+                    _context.TryMarkTextScoringFailed(workItem.AnswerRecordId, $"评分异常：{ex.Message}", nowUtc);
+            }
+
+            await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+            _logger.LogWarning(ex, "文本题评分批次失败 SessionId={SessionId}", SessionId);
+            return workItems.Count;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var resultMap = results
+            .Where(result => result.AnswerRecordId > 0)
+            .GroupBy(result => result.AnswerRecordId)
+            .ToDictionary(group => group.Key, group => group.Last());
+
+        lock (_contextLock)
+        {
+            foreach (var workItem in workItems)
+            {
+                if (!resultMap.TryGetValue(workItem.AnswerRecordId, out var result))
+                {
+                    _context.TryMarkTextScoringFailed(workItem.AnswerRecordId, "评分结果缺失。", now);
+                    continue;
+                }
+
+                if (!result.IsSuccessful)
+                {
+                    _context.TryMarkTextScoringFailed(
+                        workItem.AnswerRecordId,
+                        result.ErrorMessage ?? result.Feedback ?? "评分失败。",
+                        now);
+                    continue;
+                }
+
+                var normalizedDelta = NormalizeScoreDelta(result.ScoreDelta);
+                if (normalizedDelta.Count == 0)
+                {
+                    _context.TryMarkTextScoringFailed(workItem.AnswerRecordId, "评分结果未包含有效增量。", now);
+                    continue;
+                }
+
+                var delta = new ScoreDelta(new ReadOnlyDictionary<string, double>(normalizedDelta));
+                if (!_context.TryApplyTextScoringResult(workItem.AnswerRecordId, delta, result.Feedback, now, out _))
+                    _context.TryMarkTextScoringFailed(workItem.AnswerRecordId, "写入评分结果失败。", now);
+            }
+        }
+
+        await SaveAsync(CancellationToken.None).ConfigureAwait(false);
+        return workItems.Count;
     }
 
     /// <summary>
@@ -419,6 +525,55 @@ public sealed class AssessmentSession : IAsyncDisposable
         }
 
         return result;
+    }
+
+    private List<TextScoringWorkItem> TakeTextScoringWorkItemsUnsafe(int maxBatchSize)
+    {
+        var ids = _context.TextScoringQueue.TakeBatch(maxBatchSize);
+        if (ids.Count == 0)
+            return [];
+
+        var workItems = new List<TextScoringWorkItem>(ids.Count);
+        var nowUtc = DateTimeOffset.UtcNow;
+
+        foreach (var answerRecordId in ids)
+        {
+            if (!_context.AnswerLog.TryGetById(answerRecordId, out var record) || record is null)
+            {
+                _context.TryMarkTextScoringFailed(answerRecordId, "评分记录不存在。", nowUtc);
+                continue;
+            }
+
+            workItems.Add(new TextScoringWorkItem(
+                record.Id,
+                record.Question,
+                record.Answer,
+                record.AnsweredAtUtc,
+                record.ElapsedMs));
+        }
+
+        return workItems;
+    }
+
+    private static Dictionary<string, double> NormalizeScoreDelta(Dictionary<string, double>? scoreDelta)
+    {
+        if (scoreDelta is null || scoreDelta.Count == 0)
+            return new Dictionary<string, double>(StringComparer.Ordinal);
+
+        var normalized = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (rawKey, value) in scoreDelta)
+        {
+            var key = rawKey?.Trim();
+            if (string.IsNullOrWhiteSpace(key))
+                continue;
+
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                continue;
+
+            normalized[key] = value;
+        }
+
+        return normalized;
     }
 
     /// <summary>

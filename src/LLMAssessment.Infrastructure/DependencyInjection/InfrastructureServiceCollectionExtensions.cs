@@ -25,17 +25,17 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<IOptions<TemplateCatalogOptions>>(_ =>
             Options.Create(templateCatalogOptions ?? new TemplateCatalogOptions()));
-        
-        
+
         services.AddSingleton<IOptions<SystemLlmOptions>>(_ =>
             Options.Create(systemLlmOptions ?? new SystemLlmOptions()));
 
         services.AddSingleton<IAssessmentCatalog, SqliteAssessmentCatalog>();
         services.AddSingleton<ISessionStore, SqliteSessionStore>();
-        
+
         services.AddSingleton<IPromptTemplateProvider, SqlitePromptTemplateProvider>();
         services.AddSingleton<ILlmKernelFactory, LlmKernelFactory>();
         services.AddSingleton<KernelCoordinator>();
+        services.AddSingleton<ITextAnswerScorer, LlmTextAnswerScorer>();
         services.AddTransient<IQuestionSource, MvpQuestionSource>();
 
         return services;
