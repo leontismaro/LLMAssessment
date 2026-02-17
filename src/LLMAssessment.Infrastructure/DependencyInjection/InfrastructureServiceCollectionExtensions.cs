@@ -1,7 +1,9 @@
 using LLMAssessment.Core.Abstractions;
 using LLMAssessment.Core.Models.Configuration;
 using LLMAssessment.Infrastructure.Llm;
+using LLMAssessment.Infrastructure.Mock;
 using LLMAssessment.Infrastructure.Persistence;
+using LLMAssessment.Infrastructure.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -34,8 +36,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IPromptTemplateProvider, SqlitePromptTemplateProvider>();
         services.AddSingleton<ILlmKernelFactory, LlmKernelFactory>();
         services.AddSingleton<KernelCoordinator>();
-        services.AddSingleton<ITextAnswerScorer, LlmTextAnswerScorer>();
-        services.AddTransient<IQuestionSource, LlmQuestionSource>();
+        services.AddSingleton<LlmTextAnswerScorer>();
+        services.AddSingleton<MvpTextAnswerScorer>();
+        services.AddSingleton<ITextAnswerScorer, RuntimeTextAnswerScorer>();
+
+        services.AddTransient<LlmQuestionSource>();
+        services.AddSingleton<MvpQuestionSource>();
+        services.AddTransient<IQuestionSource, RuntimeQuestionSource>();
 
         return services;
     }

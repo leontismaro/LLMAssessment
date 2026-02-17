@@ -209,6 +209,7 @@ public sealed class AppSettingsService : IAppSettingsService
         target.DefaultModelId = source.DefaultModelId;
         target.GlobalApiKey = source.GlobalApiKey;
         target.GlobalEndpoint = source.GlobalEndpoint;
+        target.UseMvpRuntime = source.UseMvpRuntime;
     }
 
     private static SystemLlmOptions Normalize(SystemLlmOptions source)
@@ -218,7 +219,8 @@ public sealed class AppSettingsService : IAppSettingsService
             DefaultProvider = string.IsNullOrWhiteSpace(source.DefaultProvider) ? "openai" : source.DefaultProvider.Trim(),
             DefaultModelId = string.IsNullOrWhiteSpace(source.DefaultModelId) ? "gpt-4o" : source.DefaultModelId.Trim(),
             GlobalApiKey = string.IsNullOrWhiteSpace(source.GlobalApiKey) ? null : source.GlobalApiKey.Trim(),
-            GlobalEndpoint = string.IsNullOrWhiteSpace(source.GlobalEndpoint) ? null : source.GlobalEndpoint.Trim()
+            GlobalEndpoint = string.IsNullOrWhiteSpace(source.GlobalEndpoint) ? null : source.GlobalEndpoint.Trim(),
+            UseMvpRuntime = source.UseMvpRuntime
         };
     }
 
@@ -229,7 +231,8 @@ public sealed class AppSettingsService : IAppSettingsService
             DefaultProvider = source.DefaultProvider,
             DefaultModelId = source.DefaultModelId,
             GlobalApiKey = source.GlobalApiKey,
-            GlobalEndpoint = source.GlobalEndpoint
+            GlobalEndpoint = source.GlobalEndpoint,
+            UseMvpRuntime = source.UseMvpRuntime
         };
     }
 

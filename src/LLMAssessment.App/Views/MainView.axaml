@@ -231,6 +231,13 @@
                         <TextBox Text="{Binding LlmEndpointInput}"
                                  Watermark="例如 https://api.openai.com/v1" />
 
+                        <CheckBox IsChecked="{Binding UseMvpRuntimeInput}"
+                                  Content="启用 MVP 本地模式（题目与文本评分不调用真实 LLM）" />
+                        <TextBlock Text="开启后立即切换到本地规则；关闭后恢复真实 LLM。"
+                                   FontSize="12"
+                                   Opacity="0.72"
+                                   TextWrapping="Wrap" />
+
                         <StackPanel Orientation="Horizontal"
                                     HorizontalAlignment="Right"
                                     Spacing="8">

@@ -40,6 +40,7 @@ public class MainViewModel : ViewModelBase
     private SessionSummary? _selectedSession;
     private AppThemePreference _themePreference = AppThemePreference.FollowSystem;
     private string _themeStatusMessage = string.Empty;
+    private bool _useMvpRuntimeInput;
 
     public MainViewModel(
         IHomeDataService homeDataService,
@@ -73,10 +74,11 @@ public class MainViewModel : ViewModelBase
             x => x.LlmProviderInput,
             x => x.LlmModelIdInput,
             x => x.IsSavingProviderSettings,
-            (provider, model, isSaving) =>
+            x => x.UseMvpRuntimeInput,
+            (provider, model, isSaving, useMvpRuntime) =>
                 !isSaving &&
-                !string.IsNullOrWhiteSpace(provider) &&
-                !string.IsNullOrWhiteSpace(model));
+                (useMvpRuntime ||
+                 (!string.IsNullOrWhiteSpace(provider) && !string.IsNullOrWhiteSpace(model))));
 
         ToggleSidebarCommand = ReactiveCommand.Create(ToggleSidebar);
         OpenCreateWizardCommand = ReactiveCommand.Create<SystemTemplateEntry>(OpenCreateWizard);
@@ -229,6 +231,15 @@ public class MainViewModel : ViewModelBase
     {
         get => _isSavingProviderSettings;
         private set => this.RaiseAndSetIfChanged(ref _isSavingProviderSettings, value);
+    }
+
+    /// <summary>
+    ///     是否启用 MVP 本地模式（题目与评分不走真实 LLM）。
+    /// </summary>
+    public bool UseMvpRuntimeInput
+    {
+        get => _useMvpRuntimeInput;
+        set => this.RaiseAndSetIfChanged(ref _useMvpRuntimeInput, value);
     }
 
     /// <summary>
@@ -530,11 +541,13 @@ public class MainViewModel : ViewModelBase
                 DefaultProvider = LlmProviderInput,
                 DefaultModelId = LlmModelIdInput,
                 GlobalApiKey = LlmApiKeyInput,
-                GlobalEndpoint = LlmEndpointInput
+                GlobalEndpoint = LlmEndpointInput,
+                UseMvpRuntime = UseMvpRuntimeInput
             };
 
             await _appSettingsService.SaveSystemLlmOptionsAsync(options);
-            ProviderSettingsStatusMessage = "已保存，后续 LLM 请求会直接使用新配置。";
+            var modeText = UseMvpRuntimeInput ? "MVP 本地模式" : "真实 LLM 模式";
+            ProviderSettingsStatusMessage = $"已保存，当前运行模式：{modeText}。";
         }
         catch (Exception ex)
         {
@@ -568,21 +581,33 @@ public class MainViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(draft);
 
+        var useMvpRuntime = _appSettingsService.GetSystemLlmOptions().UseMvpRuntime;
+        var effectiveDraft = useMvpRuntime && draft.Config.QuestionCount != 1
+            ? draft with
+            {
+                Config = draft.Config with
+                {
+                    QuestionCount = 1
+                }
+            }
+            : draft;
+
         var state = await _assessmentSessionCoordinator
-            .StartAsync(draft, ct);
+            .StartAsync(effectiveDraft, ct);
         ct.ThrowIfCancellationRequested();
 
         var session = _homeDataService.CreateSessionFromTemplate(
-            draft.Template,
-            draft.Config,
-            draft.Profile,
+            effectiveDraft.Template,
+            effectiveDraft.Config,
+            effectiveDraft.Profile,
             state.SessionId);
 
-        ActiveTemplate = draft.Template;
+        ActiveTemplate = effectiveDraft.Template;
 
         RefreshSessionCollections();
         SelectedSession = FindSessionById(state.SessionId) ?? session;
         AssessmentRunner.LoadState(state);
+        IsSidebarOpen = false;
         CurrentMode = HomeContentMode.Assessment;
     }
 
@@ -605,6 +630,7 @@ public class MainViewModel : ViewModelBase
             string.Equals(state.SessionId, session.SessionId, StringComparison.Ordinal))
         {
             AssessmentRunner.LoadState(state);
+            IsSidebarOpen = false;
             CurrentMode = HomeContentMode.Assessment;
         }
     }
@@ -616,6 +642,7 @@ public class MainViewModel : ViewModelBase
         LlmModelIdInput = systemLlmOptions.DefaultModelId;
         LlmApiKeyInput = systemLlmOptions.GlobalApiKey ?? string.Empty;
         LlmEndpointInput = systemLlmOptions.GlobalEndpoint ?? string.Empty;
+        UseMvpRuntimeInput = systemLlmOptions.UseMvpRuntime;
 
         ThemePreference = _appSettingsService.GetThemePreference();
         ApplyThemePreference(ThemePreference);

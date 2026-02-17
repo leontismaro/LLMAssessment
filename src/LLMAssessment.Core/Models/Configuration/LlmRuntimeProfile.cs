@@ -35,6 +35,13 @@ public class SystemLlmOptions
     ///     全局默认端点 (如果不填，将使用 Provider 的官方默认地址)
     /// </summary>
     public string? GlobalEndpoint { get; set; }
+
+    /// <summary>
+    ///     是否启用 MVP 本地模式。
+    ///     <para>true：题目与文本评分均使用本地实现，不调用真实 LLM。</para>
+    ///     <para>false：使用真实 LLM 出题与评分。</para>
+    /// </summary>
+    public bool UseMvpRuntime { get; set; }
 }
 
 // ==========================================

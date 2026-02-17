@@ -44,7 +44,7 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
         SubmitAnswerCommand = ReactiveCommand.CreateFromTask(SubmitAnswerAsync, canSubmit);
         SkipQuestionCommand = ReactiveCommand.CreateFromTask(SkipQuestionAsync, canSubmit);
         ExitCommand = ReactiveCommand.CreateFromTask(ExitAsync);
-        SelectSingleOptionCommand = ReactiveCommand.Create<ChoiceOptionItem>(SelectSingleOption);
+        SelectSingleOptionCommand = ReactiveCommand.CreateFromTask<ChoiceOptionItem>(SelectSingleOptionAsync, canSubmit);
     }
 
     /// <summary>
@@ -135,6 +135,7 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(IsCompleted));
             this.RaisePropertyChanged(nameof(StatusText));
             this.RaisePropertyChanged(nameof(HasCurrentQuestion));
+            this.RaisePropertyChanged(nameof(ShowSubmitButton));
         }
     }
 
@@ -152,6 +153,7 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
             this.RaiseAndSetIfChanged(ref _isCompleted, value);
             this.RaisePropertyChanged(nameof(IsCompleted));
             this.RaisePropertyChanged(nameof(HasCurrentQuestion));
+            this.RaisePropertyChanged(nameof(ShowSubmitButton));
         }
     }
 
@@ -208,6 +210,11 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
     ///     当前是否存在可作答题目。
     /// </summary>
     public bool HasCurrentQuestion => CurrentQuestion is not null && !IsCompleted;
+
+    /// <summary>
+    ///     是否显示“提交答案”按钮（单选题自动提交，不显示）。
+    /// </summary>
+    public bool ShowSubmitButton => HasCurrentQuestion && !IsSingleChoiceType;
 
     /// <summary>
     ///     是否为单选/量表题。
@@ -338,17 +345,20 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(IsMultipleChoiceType));
         this.RaisePropertyChanged(nameof(IsOpenEndedType));
         this.RaisePropertyChanged(nameof(IsFillInTheBlankType));
+        this.RaisePropertyChanged(nameof(ShowSubmitButton));
         this.RaisePropertyChanged(nameof(QuestionCode));
         this.RaisePropertyChanged(nameof(QuestionText));
     }
 
-    private void SelectSingleOption(ChoiceOptionItem? item)
+    private async Task SelectSingleOptionAsync(ChoiceOptionItem? item)
     {
-        if (item is null || !IsSingleChoiceType)
+        if (item is null || !IsSingleChoiceType || IsSubmitting || !HasCurrentQuestion)
             return;
 
         foreach (var option in OptionItems)
             option.IsSelected = ReferenceEquals(option, item);
+
+        await SubmitInternalAsync(BuildSingleChoiceAnswerValues());
     }
 
     private async Task SubmitAnswerAsync()
