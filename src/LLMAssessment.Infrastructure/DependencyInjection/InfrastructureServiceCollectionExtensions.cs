@@ -1,7 +1,6 @@
 using LLMAssessment.Core.Abstractions;
 using LLMAssessment.Core.Models.Configuration;
 using LLMAssessment.Infrastructure.Llm;
-using LLMAssessment.Infrastructure.Mock;
 using LLMAssessment.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -36,7 +35,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ILlmKernelFactory, LlmKernelFactory>();
         services.AddSingleton<KernelCoordinator>();
         services.AddSingleton<ITextAnswerScorer, LlmTextAnswerScorer>();
-        services.AddTransient<IQuestionSource, MvpQuestionSource>();
+        services.AddTransient<IQuestionSource, LlmQuestionSource>();
 
         return services;
     }

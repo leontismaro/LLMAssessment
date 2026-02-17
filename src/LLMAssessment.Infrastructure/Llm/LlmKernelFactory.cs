@@ -138,7 +138,13 @@ public sealed class LlmKernelFactory : ILlmKernelFactory
     {
         var handler = new LlmHttpLoggingHandler(_logger)
         {
-            InnerHandler = new HttpClientHandler()
+            InnerHandler = new HttpClientHandler
+            {
+                // Python 指纹会声明 gzip/deflate，开启自动解压避免返回压缩字节导致 JSON 解析失败。
+                AutomaticDecompression = DecompressionMethods.GZip |
+                                         DecompressionMethods.Deflate |
+                                         DecompressionMethods.Brotli
+            }
         };
 
         var client = new HttpClient(handler, true)

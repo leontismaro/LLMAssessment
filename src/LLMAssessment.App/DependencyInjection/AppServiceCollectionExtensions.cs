@@ -21,6 +21,7 @@ public static class AppServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<Func<IQuestionSource>>(sp => () => sp.GetRequiredService<IQuestionSource>());
+        services.AddSingleton<IAppSettingsService, AppSettingsService>();
         services.AddSingleton<IHomeDataService, InMemoryHomeDataService>();
         services.AddSingleton<IAssessmentSessionCoordinator, AssessmentSessionCoordinator>();
         services.AddSingleton<ITemplateAuthoringService, TemplateAuthoringService>();

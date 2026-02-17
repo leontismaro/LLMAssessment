@@ -8,7 +8,7 @@ obj/
 *.exe
 *.pdb
 *.cache
-
+.local
 ####################
 # IDE & Editor Files
 ####################

@@ -38,7 +38,28 @@ public static class AppHost
 
             var services = new ServiceCollection();
 
-            services.AddSingleton<ILoggerFactory>(_ => LoggerFactory.Create(_ => { }));
+            services.AddSingleton<ILoggerFactory>(_ =>
+            {
+                var enableDebugLogging = string.Equals(
+                    Environment.GetEnvironmentVariable("APP_DEBUG_LOG"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase);
+
+                var prettyHttpLog = string.Equals(
+                    Environment.GetEnvironmentVariable("LLM_HTTP_LOG_FORMAT"),
+                    "pretty",
+                    StringComparison.OrdinalIgnoreCase);
+
+                return LoggerFactory.Create(builder =>
+                {
+                    builder.SetMinimumLevel(enableDebugLogging ? LogLevel.Debug : LogLevel.Information);
+                    builder.AddSimpleConsole(console =>
+                    {
+                        console.TimestampFormat = "HH:mm:ss ";
+                        console.SingleLine = !(enableDebugLogging && prettyHttpLog);
+                    });
+                });
+            });
             services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
 
             services.AddCoreServices();

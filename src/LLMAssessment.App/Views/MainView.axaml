@@ -84,69 +84,222 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
+
+        <Style Selector="Button.status-action">
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="MinWidth" Value="92" />
+        </Style>
+
+        <Style Selector="Border.top-panel">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="#24FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
     </UserControl.Styles>
 
-    <SplitView IsPaneOpen="{Binding IsSidebarOpen}"
-               DisplayMode="CompactInline"
-               OpenPaneLength="300"
-               CompactPaneLength="72">
-        <SplitView.Pane>
-            <Grid RowDefinitions="Auto,*" Margin="8">
-                <Button HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center"
-                        Padding="8"
-                        Margin="0,0,0,8"
-                        Command="{Binding ToggleSidebarCommand}"
-                        Content="{Binding SidebarToggleText}" />
+    <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0"
+                Padding="16,12"
+                Background="#12000000"
+                BorderBrush="#22FFFFFF"
+                BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto"
+                  ColumnSpacing="12">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding AppName}"
+                               FontSize="16"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding CurrentThemeSummary}"
+                               FontSize="12"
+                               Opacity="0.72" />
+                </StackPanel>
 
-                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="8">
-                        <TextBlock Classes="sidebar-section-title" Text="最近会话" Margin="0" />
-                        <ItemsControl ItemsSource="{Binding RecentSessions}"
-                                      HorizontalAlignment="Stretch"
-                                      ItemTemplate="{StaticResource RecentSessionItemTemplate}" />
-
-                        <TextBlock Classes="sidebar-section-title" Text="按模板整理" />
-                        <ItemsControl ItemsSource="{Binding SessionGroups}" HorizontalAlignment="Stretch">
-                            <ItemsControl.Styles>
-                                <Style Selector="ContentPresenter">
-                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
-                                </Style>
-                            </ItemsControl.Styles>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="contracts:TemplateSessionGroup">
-                                    <Expander Classes="session-group" IsExpanded="True">
-                                        <Expander.Header>
-                                            <Grid ColumnDefinitions="*,Auto"
-                                                  ColumnSpacing="8"
-                                                  HorizontalAlignment="Stretch">
-                                                <TextBlock Text="{Binding TemplateName}"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <Border Grid.Column="1"
-                                                        Background="#25FFFFFF"
-                                                        CornerRadius="10"
-                                                        Padding="6,1">
-                                                    <TextBlock Text="{Binding SessionCount}"
-                                                               FontSize="11"
-                                                               Opacity="0.85" />
-                                                </Border>
-                                            </Grid>
-                                        </Expander.Header>
-                                        <ItemsControl ItemsSource="{Binding Sessions}"
-                                                      ItemTemplate="{StaticResource GroupedSessionItemTemplate}" />
-                                    </Expander>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ScrollViewer>
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            HorizontalAlignment="Right">
+                    <Button Classes="status-action"
+                            Content="供应商设置"
+                            Command="{Binding ToggleProviderSettingsPanelCommand}" />
+                    <Button Classes="status-action"
+                            Content="主题切换"
+                            Command="{Binding ToggleThemePanelCommand}" />
+                    <Button Classes="status-action"
+                            Content="App介绍"
+                            Command="{Binding ToggleAppAboutPanelCommand}" />
+                </StackPanel>
             </Grid>
-        </SplitView.Pane>
+        </Border>
 
-        <SplitView.Content>
-            <pages:HomePage />
-        </SplitView.Content>
-    </SplitView>
+        <Grid Grid.Row="1">
+            <SplitView IsPaneOpen="{Binding IsSidebarOpen}"
+                       DisplayMode="CompactInline"
+                       OpenPaneLength="300"
+                       CompactPaneLength="72">
+                <SplitView.Pane>
+                    <Grid RowDefinitions="Auto,*" Margin="8">
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Padding="8"
+                                Margin="0,0,0,8"
+                                Command="{Binding ToggleSidebarCommand}"
+                                Content="{Binding SidebarToggleText}" />
+
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="sidebar-section-title" Text="最近会话" Margin="0" />
+                                <ItemsControl ItemsSource="{Binding RecentSessions}"
+                                              HorizontalAlignment="Stretch"
+                                              ItemTemplate="{StaticResource RecentSessionItemTemplate}" />
+
+                                <TextBlock Classes="sidebar-section-title" Text="按模板整理" />
+                                <ItemsControl ItemsSource="{Binding SessionGroups}" HorizontalAlignment="Stretch">
+                                    <ItemsControl.Styles>
+                                        <Style Selector="ContentPresenter">
+                                            <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                        </Style>
+                                    </ItemsControl.Styles>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="contracts:TemplateSessionGroup">
+                                            <Expander Classes="session-group" IsExpanded="True">
+                                                <Expander.Header>
+                                                    <Grid ColumnDefinitions="*,Auto"
+                                                          ColumnSpacing="8"
+                                                          HorizontalAlignment="Stretch">
+                                                        <TextBlock Text="{Binding TemplateName}"
+                                                                   FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <Border Grid.Column="1"
+                                                                Background="#25FFFFFF"
+                                                                CornerRadius="10"
+                                                                Padding="6,1">
+                                                            <TextBlock Text="{Binding SessionCount}"
+                                                                       FontSize="11"
+                                                                       Opacity="0.85" />
+                                                        </Border>
+                                                    </Grid>
+                                                </Expander.Header>
+                                                <ItemsControl ItemsSource="{Binding Sessions}"
+                                                              ItemTemplate="{StaticResource GroupedSessionItemTemplate}" />
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </SplitView.Pane>
+
+                <SplitView.Content>
+                    <pages:HomePage />
+                </SplitView.Content>
+            </SplitView>
+
+            <Grid Margin="16,12,16,0"
+                  VerticalAlignment="Top"
+                  IsVisible="{Binding IsAnyTopStatusPanelOpen}"
+                  Panel.ZIndex="20">
+                <Border Classes="top-panel"
+                        Width="460"
+                        HorizontalAlignment="Right"
+                        IsVisible="{Binding IsProviderSettingsPanelOpen}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="供应商设置"
+                                   FontSize="16"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="保存后立即应用到当前运行时。"
+                                   FontSize="12"
+                                   Opacity="0.7" />
+
+                        <TextBlock Text="Provider" />
+                        <TextBox Text="{Binding LlmProviderInput}"
+                                 Watermark="例如 openai / azure_openai / openrouter" />
+
+                        <TextBlock Text="ModelId" />
+                        <TextBox Text="{Binding LlmModelIdInput}"
+                                 Watermark="例如 gpt-4o / claude-3-5-sonnet" />
+
+                        <TextBlock Text="ApiKey" />
+                        <TextBox Text="{Binding LlmApiKeyInput}"
+                                 PasswordChar="●"
+                                 Watermark="留空表示不覆盖全局密钥" />
+
+                        <TextBlock Text="Endpoint（可选）" />
+                        <TextBox Text="{Binding LlmEndpointInput}"
+                                 Watermark="例如 https://api.openai.com/v1" />
+
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    Spacing="8">
+                            <Button Content="保存并生效"
+                                    Command="{Binding SaveProviderSettingsCommand}" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding ProviderSettingsStatusMessage}"
+                                   IsVisible="{Binding HasProviderSettingsStatusMessage}"
+                                   FontSize="12"
+                                   Opacity="0.85"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="top-panel"
+                        Width="460"
+                        HorizontalAlignment="Right"
+                        IsVisible="{Binding IsThemePanelOpen}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="主题切换"
+                                   FontSize="16"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding CurrentThemeSummary}"
+                                   FontSize="12"
+                                   Opacity="0.75" />
+
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="8">
+                            <Button Content="{Binding ThemeFollowSystemText}"
+                                    Command="{Binding SetThemePreferenceCommand}"
+                                    CommandParameter="FollowSystem" />
+                            <Button Content="{Binding ThemeLightText}"
+                                    Command="{Binding SetThemePreferenceCommand}"
+                                    CommandParameter="Light" />
+                            <Button Content="{Binding ThemeDarkText}"
+                                    Command="{Binding SetThemePreferenceCommand}"
+                                    CommandParameter="Dark" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding ThemeStatusMessage}"
+                                   IsVisible="{Binding HasThemeStatusMessage}"
+                                   FontSize="12"
+                                   Opacity="0.85" />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="top-panel"
+                        Width="460"
+                        HorizontalAlignment="Right"
+                        IsVisible="{Binding IsAppAboutPanelOpen}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="应用介绍"
+                                   FontSize="16"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding AppName, StringFormat=名称：{0}}"
+                                   FontSize="13" />
+                        <TextBlock Text="{Binding AppVersion, StringFormat=版本：{0}}"
+                                   FontSize="13" />
+                        <TextBlock Text="{Binding AppAuthor, StringFormat=作者：{0}}"
+                                   FontSize="13" />
+                        <TextBlock Text="{Binding AppLicense, StringFormat=开源协议：{0}}"
+                                   FontSize="13" />
+                        <TextBlock Text="{Binding AppRepositoryUrl, StringFormat=开源地址：{0}}"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
 </UserControl>

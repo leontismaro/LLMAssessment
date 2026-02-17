@@ -76,9 +76,14 @@ public sealed class KernelCoordinator
                 "Tool execution completed locally.",
                 toolCalls.Count);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
-            _logger.LogWarning("LLM 请求被用户取消。");
+            if (ct.IsCancellationRequested)
+                _logger.LogWarning("LLM 请求被用户取消。");
+            else if (IsTimeoutCancellation(ex))
+                _logger.LogWarning(ex, "LLM 请求超时（非用户主动取消）。");
+            else
+                _logger.LogWarning(ex, "LLM 请求被取消（非用户主动取消，可能是网络中断或上游取消）。");
             throw;
         }
         catch (Exception ex)
@@ -112,11 +117,35 @@ public sealed class KernelCoordinator
                 kernel,
                 ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException ex)
+        {
+            if (ct.IsCancellationRequested)
+                _logger.LogWarning("纯文本模式请求被用户取消。");
+            else if (IsTimeoutCancellation(ex))
+                _logger.LogWarning(ex, "纯文本模式请求超时（非用户主动取消）。");
+            else
+                _logger.LogWarning(ex, "纯文本模式请求被取消（非用户主动取消，可能是网络中断或上游取消）。");
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "纯文本模式调用失败。");
             throw;
         }
+    }
+
+    private static bool IsTimeoutCancellation(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException)
+                return true;
+
+            if (current.Message.Contains("HttpClient.Timeout", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private static PromptExecutionSettings CreateSettings(bool enableTools)

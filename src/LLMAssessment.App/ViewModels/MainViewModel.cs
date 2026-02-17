@@ -1,31 +1,58 @@
 using System.Collections.ObjectModel;
 using System.Reactive;
+using Avalonia;
+using Avalonia.Styling;
 using LLMAssessment.App.ServiceContracts;
+using LLMAssessment.Core.Models.Configuration;
 using ReactiveUI;
 
 namespace LLMAssessment.App.ViewModels;
 
 /// <summary>
-///     主界面视图模型：管理侧栏会话与首页模板入口。
+///     主界面视图模型：管理侧栏会话、首页模板入口与顶部状态栏设置。
 /// </summary>
 public class MainViewModel : ViewModelBase
 {
+    private enum TopStatusPanel
+    {
+        None = 0,
+        ProviderSettings = 1,
+        ThemeSettings = 2,
+        AppAbout = 3
+    }
+
     private const int RecentSessionLimit = 4;
     private readonly IAssessmentSessionCoordinator _assessmentSessionCoordinator;
+    private readonly IAppSettingsService _appSettingsService;
+    private readonly AppAboutInfo _appAboutInfo;
     private readonly IHomeDataService _homeDataService;
+
+    private TopStatusPanel _activeTopStatusPanel = TopStatusPanel.None;
     private SystemTemplateEntry? _activeTemplate;
     private HomeContentMode _currentMode = HomeContentMode.TemplateHub;
+    private bool _isSavingProviderSettings;
     private bool _isSidebarOpen = true;
+    private string _llmApiKeyInput = string.Empty;
+    private string _llmEndpointInput = string.Empty;
+    private string _llmModelIdInput = string.Empty;
+    private string _llmProviderInput = string.Empty;
+    private string _providerSettingsStatusMessage = string.Empty;
     private SessionSummary? _selectedSession;
+    private AppThemePreference _themePreference = AppThemePreference.FollowSystem;
+    private string _themeStatusMessage = string.Empty;
 
     public MainViewModel(
         IHomeDataService homeDataService,
         ITemplateAuthoringService templateAuthoringService,
-        IAssessmentSessionCoordinator assessmentSessionCoordinator)
+        IAssessmentSessionCoordinator assessmentSessionCoordinator,
+        IAppSettingsService appSettingsService)
     {
         _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
         _assessmentSessionCoordinator = assessmentSessionCoordinator ??
                                         throw new ArgumentNullException(nameof(assessmentSessionCoordinator));
+        _appSettingsService = appSettingsService ?? throw new ArgumentNullException(nameof(appSettingsService));
+        _appAboutInfo = _appSettingsService.GetAppAboutInfo();
+
         CreateWizard = new CreateSessionWizardViewModel(SubmitCreateSessionAsync);
         CreateTemplateWizard = new CreateTemplateWizardViewModel(
             templateAuthoringService ?? throw new ArgumentNullException(nameof(templateAuthoringService)),
@@ -37,16 +64,32 @@ public class MainViewModel : ViewModelBase
         Templates = new ObservableCollection<SystemTemplateEntry>(_homeDataService.GetSystemTemplates());
         UserTemplates = new ObservableCollection<UserTemplateEntry>(_homeDataService.GetUserTemplates());
 
+        LoadSettingsFromStore();
+
         RefreshSessionCollections();
         SelectedSession = RecentSessions.FirstOrDefault();
+
+        var canSaveProviderSettings = this.WhenAnyValue(
+            x => x.LlmProviderInput,
+            x => x.LlmModelIdInput,
+            x => x.IsSavingProviderSettings,
+            (provider, model, isSaving) =>
+                !isSaving &&
+                !string.IsNullOrWhiteSpace(provider) &&
+                !string.IsNullOrWhiteSpace(model));
 
         ToggleSidebarCommand = ReactiveCommand.Create(ToggleSidebar);
         OpenCreateWizardCommand = ReactiveCommand.Create<SystemTemplateEntry>(OpenCreateWizard);
         CreateFromActiveTemplateCommand = ReactiveCommand.Create(CreateFromActiveTemplate, this.WhenAnyValue(x => x.HasActiveTemplate));
-        OpenTemplateHubCommand = ReactiveCommand.Create(OpenTemplateHub);
-        OpenMyTemplatesCommand = ReactiveCommand.Create(OpenMyTemplates);
-        OpenCreateTemplateWizardCommand = ReactiveCommand.Create(OpenCreateTemplateWizard);
+        OpenTemplateHubCommand = ReactiveCommand.CreateFromTask(OpenTemplateHubAsync);
+        OpenMyTemplatesCommand = ReactiveCommand.CreateFromTask(OpenMyTemplatesAsync);
+        OpenCreateTemplateWizardCommand = ReactiveCommand.CreateFromTask(OpenCreateTemplateWizardAsync);
         SelectSessionCommand = ReactiveCommand.Create<SessionSummary>(SelectSession);
+        ToggleProviderSettingsPanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.ProviderSettings));
+        ToggleThemePanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.ThemeSettings));
+        ToggleAppAboutPanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.AppAbout));
+        SetThemePreferenceCommand = ReactiveCommand.CreateFromTask<string>(SetThemePreferenceAsync);
+        SaveProviderSettingsCommand = ReactiveCommand.CreateFromTask(SaveProviderSettingsAsync, canSaveProviderSettings);
     }
 
     /// <summary>
@@ -144,6 +187,180 @@ public class MainViewModel : ViewModelBase
     }
 
     /// <summary>
+    ///     顶部状态栏：供应商输入 Provider。
+    /// </summary>
+    public string LlmProviderInput
+    {
+        get => _llmProviderInput;
+        set => this.RaiseAndSetIfChanged(ref _llmProviderInput, value);
+    }
+
+    /// <summary>
+    ///     顶部状态栏：供应商输入 ModelId。
+    /// </summary>
+    public string LlmModelIdInput
+    {
+        get => _llmModelIdInput;
+        set => this.RaiseAndSetIfChanged(ref _llmModelIdInput, value);
+    }
+
+    /// <summary>
+    ///     顶部状态栏：供应商输入 ApiKey。
+    /// </summary>
+    public string LlmApiKeyInput
+    {
+        get => _llmApiKeyInput;
+        set => this.RaiseAndSetIfChanged(ref _llmApiKeyInput, value);
+    }
+
+    /// <summary>
+    ///     顶部状态栏：供应商输入 Endpoint。
+    /// </summary>
+    public string LlmEndpointInput
+    {
+        get => _llmEndpointInput;
+        set => this.RaiseAndSetIfChanged(ref _llmEndpointInput, value);
+    }
+
+    /// <summary>
+    ///     当前是否正在保存供应商配置。
+    /// </summary>
+    public bool IsSavingProviderSettings
+    {
+        get => _isSavingProviderSettings;
+        private set => this.RaiseAndSetIfChanged(ref _isSavingProviderSettings, value);
+    }
+
+    /// <summary>
+    ///     供应商配置保存反馈。
+    /// </summary>
+    public string ProviderSettingsStatusMessage
+    {
+        get => _providerSettingsStatusMessage;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _providerSettingsStatusMessage, value);
+            this.RaisePropertyChanged(nameof(HasProviderSettingsStatusMessage));
+        }
+    }
+
+    /// <summary>
+    ///     是否显示供应商配置反馈。
+    /// </summary>
+    public bool HasProviderSettingsStatusMessage => !string.IsNullOrWhiteSpace(ProviderSettingsStatusMessage);
+
+    /// <summary>
+    ///     当前主题偏好。
+    /// </summary>
+    public AppThemePreference ThemePreference
+    {
+        get => _themePreference;
+        private set
+        {
+            if (_themePreference == value)
+                return;
+
+            this.RaiseAndSetIfChanged(ref _themePreference, value);
+            this.RaisePropertyChanged(nameof(ThemeFollowSystemText));
+            this.RaisePropertyChanged(nameof(ThemeLightText));
+            this.RaisePropertyChanged(nameof(ThemeDarkText));
+            this.RaisePropertyChanged(nameof(CurrentThemeSummary));
+        }
+    }
+
+    /// <summary>
+    ///     主题切换反馈。
+    /// </summary>
+    public string ThemeStatusMessage
+    {
+        get => _themeStatusMessage;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _themeStatusMessage, value);
+            this.RaisePropertyChanged(nameof(HasThemeStatusMessage));
+        }
+    }
+
+    /// <summary>
+    ///     是否显示主题反馈。
+    /// </summary>
+    public bool HasThemeStatusMessage => !string.IsNullOrWhiteSpace(ThemeStatusMessage);
+
+    /// <summary>
+    ///     主题按钮文案：跟随系统。
+    /// </summary>
+    public string ThemeFollowSystemText =>
+        ThemePreference == AppThemePreference.FollowSystem ? "跟随系统 ✓" : "跟随系统";
+
+    /// <summary>
+    ///     主题按钮文案：浅色。
+    /// </summary>
+    public string ThemeLightText =>
+        ThemePreference == AppThemePreference.Light ? "浅色 ✓" : "浅色";
+
+    /// <summary>
+    ///     主题按钮文案：深色。
+    /// </summary>
+    public string ThemeDarkText =>
+        ThemePreference == AppThemePreference.Dark ? "深色 ✓" : "深色";
+
+    /// <summary>
+    ///     主题摘要。
+    /// </summary>
+    public string CurrentThemeSummary => ThemePreference switch
+    {
+        AppThemePreference.FollowSystem => "当前主题：跟随系统",
+        AppThemePreference.Light => "当前主题：浅色",
+        AppThemePreference.Dark => "当前主题：深色",
+        _ => "当前主题：跟随系统"
+    };
+
+    /// <summary>
+    ///     顶部栏：是否展开供应商设置卡片。
+    /// </summary>
+    public bool IsProviderSettingsPanelOpen => _activeTopStatusPanel == TopStatusPanel.ProviderSettings;
+
+    /// <summary>
+    ///     顶部栏：是否展开主题设置卡片。
+    /// </summary>
+    public bool IsThemePanelOpen => _activeTopStatusPanel == TopStatusPanel.ThemeSettings;
+
+    /// <summary>
+    ///     顶部栏：是否展开应用介绍卡片。
+    /// </summary>
+    public bool IsAppAboutPanelOpen => _activeTopStatusPanel == TopStatusPanel.AppAbout;
+
+    /// <summary>
+    ///     顶部栏：是否存在展开中的卡片。
+    /// </summary>
+    public bool IsAnyTopStatusPanelOpen => _activeTopStatusPanel != TopStatusPanel.None;
+
+    /// <summary>
+    ///     应用名称。
+    /// </summary>
+    public string AppName => _appAboutInfo.Name;
+
+    /// <summary>
+    ///     应用版本。
+    /// </summary>
+    public string AppVersion => _appAboutInfo.Version;
+
+    /// <summary>
+    ///     作者信息。
+    /// </summary>
+    public string AppAuthor => _appAboutInfo.Author;
+
+    /// <summary>
+    ///     开源协议。
+    /// </summary>
+    public string AppLicense => _appAboutInfo.License;
+
+    /// <summary>
+    ///     开源仓库地址。
+    /// </summary>
+    public string AppRepositoryUrl => _appAboutInfo.RepositoryUrl;
+
+    /// <summary>
     ///     侧栏切换按钮文本。
     /// </summary>
     public string SidebarToggleText => IsSidebarOpen ? "收起" : "展开";
@@ -224,6 +441,31 @@ public class MainViewModel : ViewModelBase
     /// </summary>
     public ReactiveCommand<SessionSummary, Unit> SelectSessionCommand { get; }
 
+    /// <summary>
+    ///     切换顶部栏：供应商设置卡片。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleProviderSettingsPanelCommand { get; }
+
+    /// <summary>
+    ///     切换顶部栏：主题设置卡片。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleThemePanelCommand { get; }
+
+    /// <summary>
+    ///     切换顶部栏：应用介绍卡片。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleAppAboutPanelCommand { get; }
+
+    /// <summary>
+    ///     保存供应商配置。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> SaveProviderSettingsCommand { get; }
+
+    /// <summary>
+    ///     切换主题偏好。
+    /// </summary>
+    public ReactiveCommand<string, Unit> SetThemePreferenceCommand { get; }
+
     private void ToggleSidebar()
     {
         IsSidebarOpen = !IsSidebarOpen;
@@ -246,33 +488,89 @@ public class MainViewModel : ViewModelBase
         OpenCreateWizard(ActiveTemplate);
     }
 
-    private void OpenTemplateHub()
+    private async Task OpenTemplateHubAsync()
     {
+        await StopAssessmentIfNeededAsync();
         CurrentMode = HomeContentMode.TemplateHub;
         CreateWizard.Dismiss();
         CreateTemplateWizard.StartNew();
     }
 
-    private void OpenMyTemplates()
+    private async Task OpenMyTemplatesAsync()
     {
+        await StopAssessmentIfNeededAsync();
         CurrentMode = HomeContentMode.MyTemplates;
         CreateWizard.Dismiss();
         CreateTemplateWizard.StartNew();
     }
 
-    private void OpenCreateTemplateWizard()
+    private async Task OpenCreateTemplateWizardAsync()
     {
+        await StopAssessmentIfNeededAsync();
         CurrentMode = HomeContentMode.CreateTemplateWizard;
         CreateWizard.Dismiss();
         CreateTemplateWizard.StartNew();
     }
 
-    private async Task SubmitCreateSessionAsync(CreateSessionDraft draft)
+    private void ToggleTopStatusPanel(TopStatusPanel panel)
+    {
+        _activeTopStatusPanel = _activeTopStatusPanel == panel ? TopStatusPanel.None : panel;
+        RaiseTopStatusPanelFlags();
+    }
+
+    private async Task SaveProviderSettingsAsync()
+    {
+        IsSavingProviderSettings = true;
+        ProviderSettingsStatusMessage = string.Empty;
+
+        try
+        {
+            var options = new SystemLlmOptions
+            {
+                DefaultProvider = LlmProviderInput,
+                DefaultModelId = LlmModelIdInput,
+                GlobalApiKey = LlmApiKeyInput,
+                GlobalEndpoint = LlmEndpointInput
+            };
+
+            await _appSettingsService.SaveSystemLlmOptionsAsync(options);
+            ProviderSettingsStatusMessage = "已保存，后续 LLM 请求会直接使用新配置。";
+        }
+        catch (Exception ex)
+        {
+            ProviderSettingsStatusMessage = $"保存失败：{ex.Message}";
+        }
+        finally
+        {
+            IsSavingProviderSettings = false;
+        }
+    }
+
+    private async Task SetThemePreferenceAsync(string? preferenceRaw)
+    {
+        var preference = ParseThemePreference(preferenceRaw);
+        ThemeStatusMessage = string.Empty;
+
+        try
+        {
+            await _appSettingsService.SaveThemePreferenceAsync(preference);
+            ThemePreference = preference;
+            ApplyThemePreference(preference);
+            ThemeStatusMessage = "主题已应用。";
+        }
+        catch (Exception ex)
+        {
+            ThemeStatusMessage = $"主题切换失败：{ex.Message}";
+        }
+    }
+
+    private async Task SubmitCreateSessionAsync(CreateSessionDraft draft, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(draft);
 
         var state = await _assessmentSessionCoordinator
-            .StartAsync(draft);
+            .StartAsync(draft, ct);
+        ct.ThrowIfCancellationRequested();
 
         var session = _homeDataService.CreateSessionFromTemplate(
             draft.Template,
@@ -311,6 +609,42 @@ public class MainViewModel : ViewModelBase
         }
     }
 
+    private void LoadSettingsFromStore()
+    {
+        var systemLlmOptions = _appSettingsService.GetSystemLlmOptions();
+        LlmProviderInput = systemLlmOptions.DefaultProvider;
+        LlmModelIdInput = systemLlmOptions.DefaultModelId;
+        LlmApiKeyInput = systemLlmOptions.GlobalApiKey ?? string.Empty;
+        LlmEndpointInput = systemLlmOptions.GlobalEndpoint ?? string.Empty;
+
+        ThemePreference = _appSettingsService.GetThemePreference();
+        ApplyThemePreference(ThemePreference);
+    }
+
+    private static AppThemePreference ParseThemePreference(string? value)
+    {
+        return value switch
+        {
+            "FollowSystem" => AppThemePreference.FollowSystem,
+            "Light" => AppThemePreference.Light,
+            "Dark" => AppThemePreference.Dark,
+            _ => AppThemePreference.FollowSystem
+        };
+    }
+
+    private static void ApplyThemePreference(AppThemePreference preference)
+    {
+        if (Application.Current is null)
+            return;
+
+        Application.Current.RequestedThemeVariant = preference switch
+        {
+            AppThemePreference.Light => ThemeVariant.Light,
+            AppThemePreference.Dark => ThemeVariant.Dark,
+            _ => ThemeVariant.Default
+        };
+    }
+
     private void RaiseContentModeFlags()
     {
         this.RaisePropertyChanged(nameof(IsTemplateHubMode));
@@ -318,6 +652,14 @@ public class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(IsMyTemplatesMode));
         this.RaisePropertyChanged(nameof(IsCreateTemplateWizardMode));
         this.RaisePropertyChanged(nameof(IsAssessmentMode));
+    }
+
+    private void RaiseTopStatusPanelFlags()
+    {
+        this.RaisePropertyChanged(nameof(IsAnyTopStatusPanelOpen));
+        this.RaisePropertyChanged(nameof(IsProviderSettingsPanelOpen));
+        this.RaisePropertyChanged(nameof(IsThemePanelOpen));
+        this.RaisePropertyChanged(nameof(IsAppAboutPanelOpen));
     }
 
     private void RefreshSessionCollections()
@@ -339,8 +681,25 @@ public class MainViewModel : ViewModelBase
             string.Equals(session.SessionId, sessionId, StringComparison.Ordinal));
     }
 
+    private async Task StopAssessmentIfNeededAsync()
+    {
+        if (!IsAssessmentMode)
+            return;
+
+        try
+        {
+            await _assessmentSessionCoordinator.CompleteAsync();
+        }
+        catch
+        {
+            // 导航场景下优先保证界面可切换，清理失败交由后续会话重建兜底。
+        }
+    }
+
     private void ExitAssessment()
     {
-        CurrentMode = HomeContentMode.TemplateIntro;
+        CurrentMode = HomeContentMode.TemplateHub;
+        CreateWizard.Dismiss();
+        CreateTemplateWizard.StartNew();
     }
 }

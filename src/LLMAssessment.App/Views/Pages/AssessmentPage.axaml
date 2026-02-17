@@ -47,6 +47,17 @@
                    Foreground="#E57373"
                    FontSize="12"
                    TextWrapping="Wrap" />
+        <TextBlock Text="可再次点击“提交答案”重试继续取题。"
+                   IsVisible="{Binding ShowErrorMessage}"
+                   FontSize="12"
+                   Opacity="0.74" />
+
+        <StackPanel IsVisible="{Binding IsSubmitting}" Spacing="6">
+            <TextBlock Text="正在提交答案并加载下一题，请稍候..."
+                       FontSize="12"
+                       Opacity="0.82" />
+            <ProgressBar IsIndeterminate="True" Height="4" />
+        </StackPanel>
 
         <Border Classes="answer-card">
             <StackPanel Spacing="8">

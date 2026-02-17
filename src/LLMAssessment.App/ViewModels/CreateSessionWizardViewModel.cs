@@ -13,7 +13,7 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
 {
     private const int MinQuestionCount = 30;
     private const int MaxQuestionCount = 500;
-    private readonly Func<CreateSessionDraft, Task> _onSubmit;
+    private readonly Func<CreateSessionDraft, CancellationToken, Task> _onSubmit;
     private string? _ageInput;
     private string? _background;
     private string? _career;
@@ -29,10 +29,11 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
     private int _selectedQuestionCount = 60;
     private WizardOption _selectedLanguage;
     private WizardOption _selectedQuestionStyle;
+    private CancellationTokenSource? _submitCts;
     private SystemTemplateEntry? _selectedTemplate;
     private string? _submitErrorMessage;
 
-    public CreateSessionWizardViewModel(Func<CreateSessionDraft, Task> onSubmit)
+    public CreateSessionWizardViewModel(Func<CreateSessionDraft, CancellationToken, Task> onSubmit)
     {
         _onSubmit = onSubmit ?? throw new ArgumentNullException(nameof(onSubmit));
 
@@ -500,6 +501,7 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
 
     private void Close()
     {
+        CancelPendingSubmit();
         IsOpen = false;
     }
 
@@ -525,12 +527,21 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
             BuildFocus(),
             NormalizeText(CustomStory));
 
+        CancelPendingSubmit();
+        var submitCts = new CancellationTokenSource();
+        _submitCts = submitCts;
+
         IsSubmitting = true;
         SubmitErrorMessage = null;
         try
         {
-            await _onSubmit(new CreateSessionDraft(SelectedTemplate, config, profile));
-            Close();
+            await _onSubmit(new CreateSessionDraft(SelectedTemplate, config, profile), submitCts.Token);
+            if (!submitCts.IsCancellationRequested)
+                Close();
+        }
+        catch (OperationCanceledException) when (submitCts.IsCancellationRequested)
+        {
+            // 用户主动关闭向导或切换页面触发取消，不展示错误。
         }
         catch (Exception ex)
         {
@@ -538,12 +549,16 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
         }
         finally
         {
+            if (ReferenceEquals(_submitCts, submitCts))
+                _submitCts = null;
+            submitCts.Dispose();
             IsSubmitting = false;
         }
     }
 
     private void ResetForNewTemplate(SystemTemplateEntry template)
     {
+        CancelPendingSubmit();
         SelectedTemplate = template;
         HasAcceptedDeclaration = false;
         IsSubmitting = false;
@@ -626,6 +641,11 @@ public sealed class CreateSessionWizardViewModel : ViewModelBase
 
         age = null;
         return false;
+    }
+
+    private void CancelPendingSubmit()
+    {
+        _submitCts?.Cancel();
     }
 
     private static TestType ResolveTestType(string templateId)

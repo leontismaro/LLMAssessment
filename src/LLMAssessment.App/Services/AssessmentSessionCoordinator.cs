@@ -118,8 +118,20 @@ public sealed class AssessmentSessionCoordinator : IAssessmentSessionCoordinator
                 return entry.ToState();
 
             var runtimeState = entry.Session.GetRuntimeState();
-            var currentQuestion = runtimeState.CurrentQuestion
-                                  ?? throw new InvalidOperationException("当前没有可提交答案的题目。");
+            if (runtimeState.CurrentQuestion is not { } currentQuestion)
+            {
+                if (runtimeState.AnsweredCount >= entry.TargetQuestionCount)
+                {
+                    if (entry.Session.Status != SessionState.Completed)
+                        await entry.Session.CompleteAsync().ConfigureAwait(false);
+
+                    return entry.ToState();
+                }
+
+                _ = await entry.Session.GetQuestionAsync(ct).ConfigureAwait(false);
+                TryStartTextScoringLoop(entry);
+                return entry.ToState();
+            }
 
             var payload = values.Count == 0
                 ? ImmutableArray<string>.Empty

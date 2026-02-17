@@ -32,7 +32,7 @@ public sealed class LlmHttpLoggingHandler : DelegatingHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        ApplyHeaderMode(request);
+        ApplyPythonFingerprint(request);
 
         if (!_logger.IsEnabled(LogLevel.Debug))
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -152,20 +152,24 @@ public sealed class LlmHttpLoggingHandler : DelegatingHandler
         return string.Equals(format, "pretty", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void ApplyHeaderMode(HttpRequestMessage request)
+    /// <summary>
+    ///     统一请求指纹为 Python requests 风格，减少默认 SDK 指纹差异。
+    /// </summary>
+    private static void ApplyPythonFingerprint(HttpRequestMessage request)
     {
-        var mode = Environment.GetEnvironmentVariable("LLM_HTTP_HEADER_MODE");
-        if (!string.Equals(mode, "curl", StringComparison.OrdinalIgnoreCase))
-            return;
-
         request.Headers.UserAgent.Clear();
-        request.Headers.UserAgent.ParseAdd("curl/8.5.0");
+        request.Headers.UserAgent.ParseAdd("python-requests/2.31.0");
 
         request.Headers.Accept.Clear();
         request.Headers.Accept.ParseAdd("*/*");
 
-        RemoveHeaderPrefix(request.Headers, "x-stainless-");
+        request.Headers.AcceptEncoding.Clear();
+        request.Headers.AcceptEncoding.ParseAdd("gzip");
+        request.Headers.AcceptEncoding.ParseAdd("deflate");
+
+        RemoveHeader(request.Headers, "Semantic-Kernel-Version");
         RemoveHeader(request.Headers, "openai-beta");
+        RemoveHeaderPrefix(request.Headers, "x-stainless-");
     }
 
     private static void RemoveHeaderPrefix(HttpRequestHeaders headers, string prefix)

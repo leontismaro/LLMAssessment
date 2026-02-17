@@ -402,19 +402,25 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <StackPanel Grid.Row="2"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Right"
-                            Spacing="8">
-                    <Button Content="上一步"
-                            IsVisible="{Binding ShowPreviousButton}"
-                            Command="{Binding PreviousCommand}" />
-                    <Button Content="下一步"
-                            IsVisible="{Binding ShowNextButton}"
-                            Command="{Binding NextCommand}" />
-                    <Button Content="开始测评"
-                            IsVisible="{Binding ShowSubmitButton}"
-                            Command="{Binding SubmitCommand}" />
+                <StackPanel Grid.Row="2" Spacing="8">
+                    <TextBlock Text="正在创建会话并预取题目，可关闭向导取消。"
+                               IsVisible="{Binding IsSubmitting}"
+                               FontSize="12"
+                               Opacity="0.78" />
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Spacing="8">
+                        <Button Content="上一步"
+                                IsVisible="{Binding ShowPreviousButton}"
+                                Command="{Binding PreviousCommand}" />
+                        <Button Content="下一步"
+                                IsVisible="{Binding ShowNextButton}"
+                                Command="{Binding NextCommand}" />
+                        <Button Content="开始测评"
+                                IsVisible="{Binding ShowSubmitButton}"
+                                Command="{Binding SubmitCommand}" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
