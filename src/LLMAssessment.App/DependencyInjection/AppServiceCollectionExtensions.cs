@@ -22,7 +22,7 @@ public static class AppServiceCollectionExtensions
 
         services.AddSingleton<Func<IQuestionSource>>(sp => () => sp.GetRequiredService<IQuestionSource>());
         services.AddSingleton<IAppSettingsService, AppSettingsService>();
-        services.AddSingleton<IHomeDataService, InMemoryHomeDataService>();
+        services.AddSingleton<IHomeDataService, SqliteHomeDataService>();
         services.AddSingleton<IAssessmentSessionCoordinator, AssessmentSessionCoordinator>();
         services.AddSingleton<ITemplateAuthoringService, TemplateAuthoringService>();
         services.AddSingleton<MainViewModel>();
