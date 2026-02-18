@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Reactive;
 using Avalonia;
 using Avalonia.Styling;
@@ -29,7 +30,10 @@ public class MainViewModel : ViewModelBase
 
     private TopStatusPanel _activeTopStatusPanel = TopStatusPanel.None;
     private SystemTemplateEntry? _activeTemplate;
+    private bool _clearAllConfirmArmed;
     private HomeContentMode _currentMode = HomeContentMode.TemplateHub;
+    private bool _isDeletingSessions;
+    private bool _isSessionManageMode;
     private bool _isSavingProviderSettings;
     private bool _isSidebarOpen = true;
     private string _llmApiKeyInput = string.Empty;
@@ -37,6 +41,7 @@ public class MainViewModel : ViewModelBase
     private string _llmModelIdInput = string.Empty;
     private string _llmProviderInput = string.Empty;
     private string _providerSettingsStatusMessage = string.Empty;
+    private string _sessionManageStatusMessage = string.Empty;
     private SessionSummary? _selectedSession;
     private AppThemePreference _themePreference = AppThemePreference.FollowSystem;
     private string _themeStatusMessage = string.Empty;
@@ -62,6 +67,7 @@ public class MainViewModel : ViewModelBase
 
         RecentSessions = [];
         SessionGroups = [];
+        ManageSessionItems = [];
         Templates = new ObservableCollection<SystemTemplateEntry>(_homeDataService.GetSystemTemplates());
         UserTemplates = new ObservableCollection<UserTemplateEntry>(_homeDataService.GetUserTemplates());
 
@@ -87,6 +93,9 @@ public class MainViewModel : ViewModelBase
         OpenMyTemplatesCommand = ReactiveCommand.CreateFromTask(OpenMyTemplatesAsync);
         OpenCreateTemplateWizardCommand = ReactiveCommand.CreateFromTask(OpenCreateTemplateWizardAsync);
         SelectSessionCommand = ReactiveCommand.Create<SessionSummary>(SelectSession);
+        ToggleSessionManageModeCommand = ReactiveCommand.Create(ToggleSessionManageMode);
+        DeleteSelectedSessionsCommand = ReactiveCommand.CreateFromTask(DeleteSelectedSessionsAsync);
+        ClearAllSessionsCommand = ReactiveCommand.CreateFromTask(ClearAllSessionsAsync);
         ToggleProviderSettingsPanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.ProviderSettings));
         ToggleThemePanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.ThemeSettings));
         ToggleAppAboutPanelCommand = ReactiveCommand.Create(() => ToggleTopStatusPanel(TopStatusPanel.AppAbout));
@@ -103,6 +112,11 @@ public class MainViewModel : ViewModelBase
     ///     左侧按模板分组后的会话列表数据源。
     /// </summary>
     public ObservableCollection<TemplateSessionGroup> SessionGroups { get; }
+
+    /// <summary>
+    ///     左侧会话管理列表数据源（全量可多选）。
+    /// </summary>
+    public ObservableCollection<SessionManageItemViewModel> ManageSessionItems { get; }
 
     /// <summary>
     ///     首页系统模板入口数据源。
@@ -171,6 +185,98 @@ public class MainViewModel : ViewModelBase
         get => _selectedSession;
         set => this.RaiseAndSetIfChanged(ref _selectedSession, value);
     }
+
+    /// <summary>
+    ///     是否处于会话管理模式。
+    /// </summary>
+    public bool IsSessionManageMode
+    {
+        get => _isSessionManageMode;
+        private set
+        {
+            if (_isSessionManageMode == value)
+                return;
+
+            this.RaiseAndSetIfChanged(ref _isSessionManageMode, value);
+            this.RaisePropertyChanged(nameof(IsSessionBrowseMode));
+            RaiseSessionManageFlags();
+        }
+    }
+
+    /// <summary>
+    ///     是否处于会话浏览模式。
+    /// </summary>
+    public bool IsSessionBrowseMode => !IsSessionManageMode;
+
+    /// <summary>
+    ///     当前是否正在执行会话删除操作。
+    /// </summary>
+    public bool IsDeletingSessions
+    {
+        get => _isDeletingSessions;
+        private set
+        {
+            if (_isDeletingSessions == value)
+                return;
+
+            this.RaiseAndSetIfChanged(ref _isDeletingSessions, value);
+            RaiseSessionManageFlags();
+        }
+    }
+
+    /// <summary>
+    ///     会话管理状态反馈。
+    /// </summary>
+    public string SessionManageStatusMessage
+    {
+        get => _sessionManageStatusMessage;
+        private set
+        {
+            if (string.Equals(_sessionManageStatusMessage, value, StringComparison.Ordinal))
+                return;
+
+            this.RaiseAndSetIfChanged(ref _sessionManageStatusMessage, value);
+            this.RaisePropertyChanged(nameof(HasSessionManageStatusMessage));
+        }
+    }
+
+    /// <summary>
+    ///     是否显示会话管理反馈。
+    /// </summary>
+    public bool HasSessionManageStatusMessage => !string.IsNullOrWhiteSpace(SessionManageStatusMessage);
+
+    /// <summary>
+    ///     当前已选中的会话数量。
+    /// </summary>
+    public int SelectedManageSessionCount => ManageSessionItems.Count(item => item.IsSelected);
+
+    /// <summary>
+    ///     管理按钮文案。
+    /// </summary>
+    public string SessionManageToggleText => IsSessionManageMode ? "完成管理" : "管理会话";
+
+    /// <summary>
+    ///     删除已选按钮文案。
+    /// </summary>
+    public string DeleteSelectedSessionsText =>
+        SelectedManageSessionCount > 0 ? $"删除已选({SelectedManageSessionCount})" : "删除已选";
+
+    /// <summary>
+    ///     清空按钮文案。
+    /// </summary>
+    public string ClearAllSessionsText => _clearAllConfirmArmed ? "再次点击确认清空" : "清空全部";
+
+    /// <summary>
+    ///     删除已选按钮是否可用。
+    /// </summary>
+    public bool CanDeleteSelectedSessions =>
+        IsSessionManageMode && !IsDeletingSessions && SelectedManageSessionCount > 0;
+
+    /// <summary>
+    ///     清空按钮是否可用。
+    /// </summary>
+    public bool CanClearAllSessions =>
+        IsSessionManageMode && !IsDeletingSessions && ManageSessionItems.Count > 0;
 
     /// <summary>
     ///     侧栏是否展开。
@@ -453,6 +559,21 @@ public class MainViewModel : ViewModelBase
     public ReactiveCommand<SessionSummary, Unit> SelectSessionCommand { get; }
 
     /// <summary>
+    ///     切换会话管理模式。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ToggleSessionManageModeCommand { get; }
+
+    /// <summary>
+    ///     删除已选会话。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> DeleteSelectedSessionsCommand { get; }
+
+    /// <summary>
+    ///     清空全部会话。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> ClearAllSessionsCommand { get; }
+
+    /// <summary>
     ///     切换顶部栏：供应商设置卡片。
     /// </summary>
     public ReactiveCommand<Unit, Unit> ToggleProviderSettingsPanelCommand { get; }
@@ -480,6 +601,116 @@ public class MainViewModel : ViewModelBase
     private void ToggleSidebar()
     {
         IsSidebarOpen = !IsSidebarOpen;
+    }
+
+    private void ToggleSessionManageMode()
+    {
+        if (IsSessionManageMode)
+        {
+            ExitSessionManageMode();
+            return;
+        }
+
+        EnterSessionManageMode();
+    }
+
+    private void EnterSessionManageMode()
+    {
+        _clearAllConfirmArmed = false;
+        SessionManageStatusMessage = string.Empty;
+        RefreshManageSessionItems();
+        IsSessionManageMode = true;
+    }
+
+    private void ExitSessionManageMode()
+    {
+        _clearAllConfirmArmed = false;
+        SessionManageStatusMessage = string.Empty;
+        IsSessionManageMode = false;
+        ClearManageSelections();
+    }
+
+    private async Task DeleteSelectedSessionsAsync()
+    {
+        if (!CanDeleteSelectedSessions)
+            return;
+
+        var selectedSessionIds = ManageSessionItems
+            .Where(item => item.IsSelected)
+            .Select(item => item.Summary.SessionId)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (selectedSessionIds.Length == 0)
+            return;
+
+        var previousSelectedSessionId = SelectedSession?.SessionId;
+        _clearAllConfirmArmed = false;
+        IsDeletingSessions = true;
+        SessionManageStatusMessage = string.Empty;
+
+        try
+        {
+            var deletedActiveSession = await CompleteActiveSessionIfIncludedAsync(selectedSessionIds);
+            _homeDataService.DeleteSessions(selectedSessionIds);
+
+            RefreshSessionCollections();
+            RestoreSelectedSession(previousSelectedSessionId);
+
+            if (deletedActiveSession && IsAssessmentMode)
+                ExitAssessment();
+
+            SessionManageStatusMessage = $"已删除 {selectedSessionIds.Length} 个会话。";
+        }
+        catch (Exception ex)
+        {
+            SessionManageStatusMessage = $"删除失败：{ex.Message}";
+        }
+        finally
+        {
+            IsDeletingSessions = false;
+        }
+    }
+
+    private async Task ClearAllSessionsAsync()
+    {
+        if (!CanClearAllSessions)
+            return;
+
+        if (!_clearAllConfirmArmed)
+        {
+            _clearAllConfirmArmed = true;
+            RaiseSessionManageFlags();
+            SessionManageStatusMessage = "再次点击“清空全部”确认删除所有会话。";
+            return;
+        }
+
+        _clearAllConfirmArmed = false;
+        IsDeletingSessions = true;
+        SessionManageStatusMessage = string.Empty;
+
+        try
+        {
+            var deletedActiveSession = await CompleteActiveSessionIfAnyAsync();
+            _homeDataService.DeleteAllSessions();
+
+            RefreshSessionCollections();
+            SelectedSession = null;
+
+            if (deletedActiveSession && IsAssessmentMode)
+                ExitAssessment();
+
+            SessionManageStatusMessage = "已清空全部会话。";
+        }
+        catch (Exception ex)
+        {
+            SessionManageStatusMessage = $"清空失败：{ex.Message}";
+        }
+        finally
+        {
+            IsDeletingSessions = false;
+            RaiseSessionManageFlags();
+        }
     }
 
     private void OpenCreateWizard(SystemTemplateEntry template)
@@ -623,6 +854,10 @@ public class MainViewModel : ViewModelBase
     private void SelectSession(SessionSummary session)
     {
         ArgumentNullException.ThrowIfNull(session);
+
+        if (IsSessionManageMode)
+            return;
+
         SelectedSession = session;
 
         if (_assessmentSessionCoordinator.TryGetState(out var state) &&
@@ -689,10 +924,94 @@ public class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(IsAppAboutPanelOpen));
     }
 
+    private void RaiseSessionManageFlags()
+    {
+        this.RaisePropertyChanged(nameof(SessionManageToggleText));
+        this.RaisePropertyChanged(nameof(DeleteSelectedSessionsText));
+        this.RaisePropertyChanged(nameof(ClearAllSessionsText));
+        this.RaisePropertyChanged(nameof(SelectedManageSessionCount));
+        this.RaisePropertyChanged(nameof(CanDeleteSelectedSessions));
+        this.RaisePropertyChanged(nameof(CanClearAllSessions));
+    }
+
     private void RefreshSessionCollections()
     {
         ReplaceWith(RecentSessions, _homeDataService.GetRecentSessions(RecentSessionLimit));
         ReplaceWith(SessionGroups, _homeDataService.GetSessionGroups());
+        RefreshManageSessionItems();
+    }
+
+    private void RefreshManageSessionItems()
+    {
+        var selectedSessionIds = ManageSessionItems
+            .Where(item => item.IsSelected)
+            .Select(item => item.Summary.SessionId)
+            .Distinct(StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var item in ManageSessionItems)
+            item.PropertyChanged -= OnManageSessionItemPropertyChanged;
+
+        ManageSessionItems.Clear();
+
+        foreach (var session in _homeDataService.GetAllSessions())
+        {
+            var item = new SessionManageItemViewModel(session)
+            {
+                IsSelected = selectedSessionIds.Contains(session.SessionId)
+            };
+            item.PropertyChanged += OnManageSessionItemPropertyChanged;
+            ManageSessionItems.Add(item);
+        }
+
+        RaiseSessionManageFlags();
+    }
+
+    private void ClearManageSelections()
+    {
+        foreach (var item in ManageSessionItems)
+            item.IsSelected = false;
+
+        RaiseSessionManageFlags();
+    }
+
+    private async Task<bool> CompleteActiveSessionIfIncludedAsync(IReadOnlyCollection<string> sessionIds)
+    {
+        if (!_assessmentSessionCoordinator.TryGetState(out var state) || state is null)
+            return false;
+
+        if (!sessionIds.Contains(state.SessionId, StringComparer.Ordinal))
+            return false;
+
+        await _assessmentSessionCoordinator.CompleteAsync();
+        return true;
+    }
+
+    private async Task<bool> CompleteActiveSessionIfAnyAsync()
+    {
+        if (!_assessmentSessionCoordinator.TryGetState(out var state) || state is null)
+            return false;
+
+        await _assessmentSessionCoordinator.CompleteAsync();
+        return true;
+    }
+
+    private void RestoreSelectedSession(string? previousSessionId)
+    {
+        if (!string.IsNullOrWhiteSpace(previousSessionId))
+            SelectedSession = FindSessionById(previousSessionId);
+
+        if (SelectedSession is null)
+            SelectedSession = RecentSessions.FirstOrDefault();
+    }
+
+    private void OnManageSessionItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.Equals(e.PropertyName, nameof(SessionManageItemViewModel.IsSelected), StringComparison.Ordinal))
+            return;
+
+        _clearAllConfirmArmed = false;
+        RaiseSessionManageFlags();
     }
 
     private static void ReplaceWith<T>(ObservableCollection<T> target, IReadOnlyList<T> source)

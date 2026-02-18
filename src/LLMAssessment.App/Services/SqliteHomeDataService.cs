@@ -17,6 +17,15 @@ namespace LLMAssessment.App.Services;
 /// </summary>
 public sealed class SqliteHomeDataService : IHomeDataService
 {
+    private const string DeleteSessionByIdSql = """
+                                                DELETE FROM session_snapshots
+                                                WHERE session_id = $session_id;
+                                                """;
+
+    private const string DeleteAllSessionsSql = """
+                                               DELETE FROM session_snapshots;
+                                               """;
+
     private const string SelectAllSessionSummariesSql = """
                                                         SELECT
                                                             s.session_id,
@@ -83,6 +92,12 @@ public sealed class SqliteHomeDataService : IHomeDataService
         };
 
         _connectionString = builder.ToString();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<SessionSummary> GetAllSessions()
+    {
+        return LoadSessionSummaries();
     }
 
     /// <inheritdoc />
@@ -175,6 +190,53 @@ public sealed class SqliteHomeDataService : IHomeDataService
             BuildTitle(template.DisplayName, config.QuestionCount),
             now,
             0);
+    }
+
+    /// <inheritdoc />
+    public void DeleteSessions(IReadOnlyCollection<string> sessionIds)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        EnsureCatalogReady();
+
+        var ids = sessionIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (ids.Length == 0)
+            return;
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = DeleteSessionByIdSql;
+
+        var parameter = command.Parameters.Add("$session_id", SqliteType.Text);
+        var affectedRows = 0;
+        foreach (var sessionId in ids)
+        {
+            parameter.Value = sessionId;
+            affectedRows += command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        _logger.LogInformation("批量删除会话完成 Requested={Requested} Affected={Affected}",
+            ids.Length,
+            affectedRows);
+    }
+
+    /// <inheritdoc />
+    public void DeleteAllSessions()
+    {
+        EnsureCatalogReady();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = DeleteAllSessionsSql;
+        var affectedRows = command.ExecuteNonQuery();
+        _logger.LogInformation("清空会话完成 Affected={Affected}", affectedRows);
     }
 
     private IReadOnlyList<SessionSummary> LoadSessionSummaries()

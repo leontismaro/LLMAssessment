@@ -9,6 +9,11 @@ namespace LLMAssessment.App.ServiceContracts;
 public interface IHomeDataService
 {
     /// <summary>
+    ///     获取全部会话（按最近活跃时间降序）。
+    /// </summary>
+    IReadOnlyList<SessionSummary> GetAllSessions();
+
+    /// <summary>
     ///     获取最近会话（按最近活跃时间降序）。
     /// </summary>
     IReadOnlyList<SessionSummary> GetRecentSessions(int take);
@@ -36,4 +41,14 @@ public interface IHomeDataService
         AssessmentConfig config,
         UserProfile profile,
         string? sessionId = null);
+
+    /// <summary>
+    ///     删除指定会话。
+    /// </summary>
+    void DeleteSessions(IReadOnlyCollection<string> sessionIds);
+
+    /// <summary>
+    ///     删除全部会话。
+    /// </summary>
+    void DeleteAllSessions();
 }

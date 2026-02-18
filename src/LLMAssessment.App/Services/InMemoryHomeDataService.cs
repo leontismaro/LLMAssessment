@@ -54,6 +54,18 @@ public sealed class InMemoryHomeDataService : IHomeDataService
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<SessionSummary> GetAllSessions()
+    {
+        lock (_sessionSyncRoot)
+        {
+            return _sessions
+                .Where(session => !session.IsArchived)
+                .OrderByDescending(session => session.LastActiveAtUtc)
+                .ToArray();
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<SessionSummary> GetRecentSessions(int take)
     {
         if (take <= 0)
@@ -146,6 +158,35 @@ public sealed class InMemoryHomeDataService : IHomeDataService
 
             _sessions.Insert(0, session);
             return session;
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteSessions(IReadOnlyCollection<string> sessionIds)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+
+        var ids = sessionIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (ids.Count == 0)
+            return;
+
+        lock (_sessionSyncRoot)
+        {
+            _sessions.RemoveAll(session => ids.Contains(session.SessionId));
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteAllSessions()
+    {
+        lock (_sessionSyncRoot)
+        {
+            _sessions.Clear();
         }
     }
 
