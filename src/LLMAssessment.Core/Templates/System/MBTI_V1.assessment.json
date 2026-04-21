@@ -8,6 +8,9 @@
   "scoringPromptKey": "MBTI_V1.text_scoring",
   "scoringPromptVersion": "1.0.0",
   "scoringPromptFile": "MBTI_V1.text_scoring.txt",
+  "resultPromptKey": "MBTI_V1.result_analysis",
+  "resultPromptVersion": "1.0.0",
+  "resultPromptFile": "MBTI_V1.result_analysis.txt",
   "isPublished": true,
   "assessment": {
     "id": "MBTI_V1",

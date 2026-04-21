@@ -111,7 +111,7 @@ public sealed class AppSettingsService : IAppSettingsService
             version,
             author,
             "MIT",
-            "https://github.com/");
+            "git@github.com:leontismaro/LLMAssessment.git");
     }
 
     private static string ResolveSettingsFilePath()

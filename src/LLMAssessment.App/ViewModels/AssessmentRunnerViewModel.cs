@@ -3,6 +3,7 @@ using System.Reactive;
 using LLMAssessment.App.ServiceContracts;
 using LLMAssessment.Core.Models;
 using LLMAssessment.Core.Models.Enums;
+using LLMAssessment.Core.Models.SessionResults;
 using ReactiveUI;
 
 namespace LLMAssessment.App.ViewModels;
@@ -12,14 +13,18 @@ namespace LLMAssessment.App.ViewModels;
 /// </summary>
 public sealed class AssessmentRunnerViewModel : ViewModelBase
 {
+    private readonly IAssessmentResultService _assessmentResultService;
     private readonly IAssessmentSessionCoordinator _assessmentSessionCoordinator;
     private readonly Action _onExit;
     private int _answeredCount;
     private Question? _currentQuestion;
     private string? _errorMessage;
     private bool _isCompleted;
+    private bool _isGeneratingResult;
     private bool _isSubmitting;
     private string _openEndedAnswer = string.Empty;
+    private SessionAssessmentResult? _result;
+    private string? _resultErrorMessage;
     private string _sessionId = string.Empty;
     private SessionState _status = SessionState.NotStarted;
     private string _templateName = string.Empty;
@@ -27,10 +32,13 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
 
     public AssessmentRunnerViewModel(
         IAssessmentSessionCoordinator assessmentSessionCoordinator,
+        IAssessmentResultService assessmentResultService,
         Action onExit)
     {
         _assessmentSessionCoordinator =
             assessmentSessionCoordinator ?? throw new ArgumentNullException(nameof(assessmentSessionCoordinator));
+        _assessmentResultService =
+            assessmentResultService ?? throw new ArgumentNullException(nameof(assessmentResultService));
         _onExit = onExit ?? throw new ArgumentNullException(nameof(onExit));
 
         OptionItems = [];
@@ -45,6 +53,8 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
         SkipQuestionCommand = ReactiveCommand.CreateFromTask(SkipQuestionAsync, canSubmit);
         ExitCommand = ReactiveCommand.CreateFromTask(ExitAsync);
         SelectSingleOptionCommand = ReactiveCommand.CreateFromTask<ChoiceOptionItem>(SelectSingleOptionAsync, canSubmit);
+        GenerateResultCommand = ReactiveCommand.CreateFromTask(GenerateResultAsync, this.WhenAnyValue(
+            x => x.CanGenerateResult));
     }
 
     /// <summary>
@@ -60,6 +70,7 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
 
             this.RaiseAndSetIfChanged(ref _sessionId, value);
             this.RaisePropertyChanged(nameof(SessionTitle));
+            this.RaisePropertyChanged(nameof(CanGenerateResult));
         }
     }
 
@@ -154,6 +165,7 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(IsCompleted));
             this.RaisePropertyChanged(nameof(HasCurrentQuestion));
             this.RaisePropertyChanged(nameof(ShowSubmitButton));
+            this.RaisePropertyChanged(nameof(CanGenerateResult));
         }
     }
 
@@ -164,6 +176,22 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
     {
         get => _isSubmitting;
         private set => this.RaiseAndSetIfChanged(ref _isSubmitting, value);
+    }
+
+    /// <summary>
+    ///     是否正在生成结果。
+    /// </summary>
+    public bool IsGeneratingResult
+    {
+        get => _isGeneratingResult;
+        private set
+        {
+            if (_isGeneratingResult == value)
+                return;
+
+            this.RaiseAndSetIfChanged(ref _isGeneratingResult, value);
+            this.RaisePropertyChanged(nameof(CanGenerateResult));
+        }
     }
 
     /// <summary>
@@ -186,6 +214,59 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
     ///     是否显示错误消息。
     /// </summary>
     public bool ShowErrorMessage => !string.IsNullOrWhiteSpace(ErrorMessage);
+
+    /// <summary>
+    ///     结果生成错误消息。
+    /// </summary>
+    public string? ResultErrorMessage
+    {
+        get => _resultErrorMessage;
+        private set
+        {
+            if (string.Equals(_resultErrorMessage, value, StringComparison.Ordinal))
+                return;
+
+            this.RaiseAndSetIfChanged(ref _resultErrorMessage, value);
+            this.RaisePropertyChanged(nameof(ShowResultErrorMessage));
+        }
+    }
+
+    /// <summary>
+    ///     是否显示结果生成错误消息。
+    /// </summary>
+    public bool ShowResultErrorMessage => !string.IsNullOrWhiteSpace(ResultErrorMessage);
+
+    /// <summary>
+    ///     当前结果数据。
+    /// </summary>
+    public SessionAssessmentResult? Result
+    {
+        get => _result;
+        private set
+        {
+            if (ReferenceEquals(_result, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref _result, value);
+            this.RaisePropertyChanged(nameof(HasResult));
+            this.RaisePropertyChanged(nameof(GenerateResultButtonText));
+        }
+    }
+
+    /// <summary>
+    ///     当前是否已有结果。
+    /// </summary>
+    public bool HasResult => Result is not null;
+
+    /// <summary>
+    ///     是否允许触发结果生成。
+    /// </summary>
+    public bool CanGenerateResult => IsCompleted && !IsGeneratingResult && !string.IsNullOrWhiteSpace(SessionId);
+
+    /// <summary>
+    ///     结果按钮文案。
+    /// </summary>
+    public string GenerateResultButtonText => HasResult ? "重新生成测评结果" : "生成测评结果";
 
     /// <summary>
     ///     当前题目的单选/多选选项集合。
@@ -294,12 +375,18 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> ExitCommand { get; }
 
     /// <summary>
+    ///     生成并展示会话结果。
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> GenerateResultCommand { get; }
+
+    /// <summary>
     ///     装载会话状态。
     /// </summary>
     public void LoadState(AssessmentSessionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        var previousSessionId = SessionId;
         SessionId = state.SessionId;
         TemplateName = state.TemplateName;
         AnsweredCount = state.AnsweredCount;
@@ -307,6 +394,12 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
         Status = state.Status;
         IsCompleted = state.IsCompleted;
         ErrorMessage = null;
+
+        if (!string.Equals(previousSessionId, state.SessionId, StringComparison.Ordinal) || !state.IsCompleted)
+        {
+            Result = null;
+            ResultErrorMessage = null;
+        }
 
         ApplyQuestion(state.CurrentQuestion);
     }
@@ -436,6 +529,30 @@ public sealed class AssessmentRunnerViewModel : ViewModelBase
             await _assessmentSessionCoordinator.CompleteAsync();
 
         _onExit();
+    }
+
+    private async Task GenerateResultAsync()
+    {
+        if (!CanGenerateResult)
+            return;
+
+        IsGeneratingResult = true;
+        ResultErrorMessage = null;
+
+        try
+        {
+            var result = await _assessmentResultService
+                .GetOrGenerateAsync(SessionId, HasResult);
+            Result = result;
+        }
+        catch (Exception ex)
+        {
+            ResultErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsGeneratingResult = false;
+        }
     }
 }
 

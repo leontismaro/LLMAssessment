@@ -59,6 +59,14 @@ AGENTS.md
 appsettings.Development.json
 secrets.json
 
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 ####################
 # OS Files
 ####################
@@ -123,5 +131,4 @@ TestResults/
 *.backup
 *.bak
 *.orig
-
-/LLMAssessment/smokelog.txt
+smokelog.txt

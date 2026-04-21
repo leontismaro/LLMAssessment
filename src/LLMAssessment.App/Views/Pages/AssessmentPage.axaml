@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:LLMAssessment.App.ViewModels"
+             xmlns:results="using:LLMAssessment.Core.Models.SessionResults"
              mc:Ignorable="d"
              d:DesignWidth="800"
              d:DesignHeight="450"
@@ -143,11 +144,158 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Text="会话已完成。点击“结束并返回模板中心”即可离开答题页。"
-                       IsVisible="{Binding IsCompleted}"
-                       FontSize="13"
-                       Opacity="0.78"
-                       TextWrapping="Wrap" />
+            <StackPanel IsVisible="{Binding IsCompleted}" Spacing="10">
+                <TextBlock Text="会话已完成。可先生成结果，再决定是否离开答题页。"
+                           FontSize="13"
+                           Opacity="0.78"
+                           TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding GenerateResultButtonText}"
+                            Command="{Binding GenerateResultCommand}"
+                            IsEnabled="{Binding CanGenerateResult}" />
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding IsGeneratingResult}" Spacing="6">
+                    <TextBlock Text="正在生成测评结果，请稍候..."
+                               FontSize="12"
+                               Opacity="0.82" />
+                    <ProgressBar IsIndeterminate="True" Height="4" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding ResultErrorMessage}"
+                           IsVisible="{Binding ShowResultErrorMessage}"
+                           Foreground="#E57373"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+
+                <Border Classes="answer-card"
+                        IsVisible="{Binding HasResult}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Result.Title}"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Result.Summary}"
+                                   FontSize="13"
+                                   Opacity="0.85"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Result.GeneratedAtUtc, StringFormat=生成时间：{0:yyyy-MM-dd HH:mm:ss}}"
+                                   FontSize="12"
+                                   Opacity="0.72" />
+                        <TextBlock Text="{Binding Result.Source, StringFormat=结果来源：{0}}"
+                                   FontSize="12"
+                                   Opacity="0.72" />
+                        <TextBlock Text="{Binding Result.TemplateId, StringFormat=模板ID：{0}}"
+                                   FontSize="12"
+                                   Opacity="0.72" />
+
+                        <TextBlock Text="结果内容"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   IsVisible="{Binding Result.HasSections}" />
+                        <ItemsControl ItemsSource="{Binding Result.Sections}"
+                                      IsVisible="{Binding Result.HasSections}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="results:ResultSection">
+                                    <Border Background="#10FFFFFF"
+                                            BorderBrush="#20FFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10"
+                                            Margin="0,0,0,8">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold" />
+
+                                            <TextBlock Text="{Binding Text}"
+                                                       IsVisible="{Binding ShowText}"
+                                                       FontSize="12"
+                                                       Opacity="0.85"
+                                                       TextWrapping="Wrap" />
+
+                                            <ItemsControl ItemsSource="{Binding Items}"
+                                                          IsVisible="{Binding ShowItems}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="x:String">
+                                                        <TextBlock Text="{Binding ., StringFormat=- {0}}"
+                                                                   FontSize="12"
+                                                                   Opacity="0.85"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,0,0,4" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <ItemsControl ItemsSource="{Binding Pairs}"
+                                                          IsVisible="{Binding ShowPairs}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="results:ResultKeyValueItem">
+                                                        <Grid ColumnDefinitions="Auto,*"
+                                                              ColumnSpacing="8"
+                                                              Margin="0,0,0,4">
+                                                            <TextBlock Text="{Binding Key}"
+                                                                       FontSize="12"
+                                                                       FontWeight="SemiBold" />
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Value}"
+                                                                       FontSize="12"
+                                                                       Opacity="0.84"
+                                                                       TextWrapping="Wrap" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <ItemsControl ItemsSource="{Binding Scores}"
+                                                          IsVisible="{Binding ShowScores}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="results:ResultScoreItem">
+                                                        <Grid ColumnDefinitions="*,Auto"
+                                                              ColumnSpacing="8"
+                                                              Margin="0,0,0,4">
+                                                            <TextBlock Text="{Binding Label}"
+                                                                       FontSize="12"
+                                                                       Opacity="0.86"
+                                                                       TextWrapping="Wrap" />
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Value, StringFormat={}{0:F2}}"
+                                                                       FontSize="12" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <TextBlock Text="{Binding Type, StringFormat=未识别分区类型：{0}}"
+                                                       IsVisible="{Binding IsUnknownType}"
+                                                       FontSize="11"
+                                                       Opacity="0.62" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Background="#10FFFFFF"
+                                BorderBrush="#20FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10"
+                                IsVisible="{Binding Result.ShowRawTextFallback}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="原始结果文本"
+                                           FontSize="13"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Result.RawText}"
+                                           FontSize="12"
+                                           Opacity="0.84"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

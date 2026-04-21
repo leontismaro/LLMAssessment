@@ -32,6 +32,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<IAssessmentCatalog, SqliteAssessmentCatalog>();
         services.AddSingleton<ISessionStore, SqliteSessionStore>();
+        services.AddSingleton<IAssessmentResultStore, SqliteAssessmentResultStore>();
 
         services.AddSingleton<IPromptTemplateProvider, SqlitePromptTemplateProvider>();
         services.AddSingleton<ILlmKernelFactory, LlmKernelFactory>();

@@ -51,11 +51,13 @@ public class MainViewModel : ViewModelBase
         IHomeDataService homeDataService,
         ITemplateAuthoringService templateAuthoringService,
         IAssessmentSessionCoordinator assessmentSessionCoordinator,
+        IAssessmentResultService assessmentResultService,
         IAppSettingsService appSettingsService)
     {
         _homeDataService = homeDataService ?? throw new ArgumentNullException(nameof(homeDataService));
         _assessmentSessionCoordinator = assessmentSessionCoordinator ??
                                         throw new ArgumentNullException(nameof(assessmentSessionCoordinator));
+        ArgumentNullException.ThrowIfNull(assessmentResultService);
         _appSettingsService = appSettingsService ?? throw new ArgumentNullException(nameof(appSettingsService));
         _appAboutInfo = _appSettingsService.GetAppAboutInfo();
 
@@ -63,7 +65,10 @@ public class MainViewModel : ViewModelBase
         CreateTemplateWizard = new CreateTemplateWizardViewModel(
             templateAuthoringService ?? throw new ArgumentNullException(nameof(templateAuthoringService)),
             HandleTemplateCreated);
-        AssessmentRunner = new AssessmentRunnerViewModel(_assessmentSessionCoordinator, ExitAssessment);
+        AssessmentRunner = new AssessmentRunnerViewModel(
+            _assessmentSessionCoordinator,
+            assessmentResultService,
+            ExitAssessment);
 
         RecentSessions = [];
         SessionGroups = [];

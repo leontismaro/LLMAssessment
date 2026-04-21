@@ -24,6 +24,10 @@ public static class AppServiceCollectionExtensions
         services.AddSingleton<IAppSettingsService, AppSettingsService>();
         services.AddSingleton<IHomeDataService, SqliteHomeDataService>();
         services.AddSingleton<IAssessmentSessionCoordinator, AssessmentSessionCoordinator>();
+        services.AddSingleton<MvpAssessmentResultGenerator>();
+        services.AddSingleton<LlmAssessmentResultGenerator>();
+        services.AddSingleton<RuntimeAssessmentResultGenerator>();
+        services.AddSingleton<IAssessmentResultService, AssessmentResultService>();
         services.AddSingleton<ITemplateAuthoringService, TemplateAuthoringService>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<MainView>();
